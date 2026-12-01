@@ -28,6 +28,10 @@ export class GamearnSocket {
 
     this.socket = io(NODE_API_BASE, {
       transports: ['websocket', 'polling'],
+      // If the websocket handshake fails (blocked network, proxy, server rejecting
+      // the upgrade), fall back to long-polling instead of giving up with
+      // "websocket error".
+      tryAllTransports: true,
       auth: { token },
       reconnectionAttempts: 5,
       reconnectionDelay: 2000,
