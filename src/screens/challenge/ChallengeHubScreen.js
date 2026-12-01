@@ -10,8 +10,10 @@ import {
   RefreshControl,
   TextInput,
   Platform,
+  Image,
+  Share,
 } from 'react-native';
-import { ArrowLeft, Swords, Check, Trophy, RefreshCw, Users, User, Info, Gamepad2, Target, Dices } from 'lucide-react-native';
+import { ArrowLeft, Swords, Check, Trophy, RefreshCw, Users, User, Info, Gamepad2, Target, Dices, Clock, Share2, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import BrandLogo from '../../components/BrandLogo';
 import GAButton from '../../components/GAButton';
@@ -19,14 +21,15 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { challenges } from '../../services/api';
 import { GamearnSocket } from '../../services/gamearnSocket';
+import { resolveAvatarSource } from '../../utils/avatarPresets';
 
 // gameType -> how to navigate into that game's screen. gameId mirrors the
 // GameLobbyScreen convention ('draft' -> draughts) so setup params match.
 const GAME_BY_TYPE = {
-  whot: { gameId: 'whot', targetScreen: 'WhotGame', name: 'Whot Naija' },
-  ludo: { gameId: 'ludo', targetScreen: 'LudoGame', name: 'Ludo' },
-  ayo: { gameId: 'ayo', targetScreen: 'AyoGame', name: 'Ayò' },
-  draughts: { gameId: 'draft', targetScreen: 'DraughtsGame', name: 'Dráfù' },
+  whot: { gameId: 'whot', targetScreen: 'WhotGame', name: 'Whot Naija', image: require('../../../assets/games/whot_3d.jpg') },
+  ludo: { gameId: 'ludo', targetScreen: 'LudoGame', name: 'Ludo', image: require('../../../assets/games/ludo_3d.jpg') },
+  ayo: { gameId: 'ayo', targetScreen: 'AyoGame', name: 'Ayò', image: require('../../../assets/games/ayo_3d.jpg') },
+  draughts: { gameId: 'draft', targetScreen: 'DraughtsGame', name: 'Dráfù', image: require('../../../assets/games/draughts_3d.jpg') },
 };
 
 export default function ChallengeHubScreen({ route, navigation }) {
@@ -51,27 +54,6 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const [opponentUsername, setOpponentUsername] = useState('');
   const [challengeMode, setChallengeMode] = useState('open');
   const usernameInputRef = useRef(null);
-  const [nowTick, setNowTick] = useState(Date.now());
-
-  useEffect(() => {
-    const id = setInterval(() => setNowTick(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, []);
-
-  const formatElapsed = (createdAt) => {
-    const start = createdAt ? new Date(createdAt).getTime() : nowTick;
-    const secs = Math.max(0, Math.floor((nowTick - (Number.isFinite(start) ? start : nowTick)) / 1000));
-    const mm = String(Math.floor(secs / 60)).padStart(2, '0');
-    const ss = String(secs % 60).padStart(2, '0');
-    return `${mm}:${ss}`;
-  };
-
-  const handleShareInvite = (ch, mapped) => {
-    const gameLabel = mapped?.name || ch.gameType || 'a game';
-    Share.share({
-      message: `Join my ${gameLabel} challenge on Gamearn!`,
-    }).catch(() => {});
-  };
 
   const sockRef = useRef(null);
 
@@ -122,7 +104,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
     // Note: load failures are shown via the error banner (loadError state).
 
     const sock = new GamearnSocket({
-      onConnected: () => {},
+      onConnected: () => { },
       onChallengeCreated: () => loadAll(),
       onChallengeAccepted: () => {
         loadAll();
@@ -154,7 +136,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
           enableSpecialCards: true,
         });
       },
-      onError: () => {},
+      onError: () => { },
     });
     sockRef.current = sock;
     sock.connect();
@@ -359,14 +341,14 @@ export default function ChallengeHubScreen({ route, navigation }) {
     const label = isEnded
       ? '🔒 Challenge Ended'
       : isAccepted
-      ? `⚔️ Challenge Accepted by ${ch.acceptedDisplayName || 'a player'}`
-      : isOpen
-      ? (ch.isDirect
-          ? `Request sent to ${ch.targetUsername ? `@${ch.targetUsername}` : (ch.targetDisplayName || 'a player')} — waiting for a reply`
-          : 'Open — waiting for a challenger')
-      : ch.status === 'declined'
-      ? `Declined by ${ch.targetUsername ? `@${ch.targetUsername}` : (ch.targetDisplayName || 'the player')}`
-      : 'Cancelled';
+        ? `⚔️ Challenge Accepted by ${ch.acceptedDisplayName || 'a player'}`
+        : isOpen
+          ? (ch.isDirect
+            ? `Request sent to ${ch.targetUsername ? `@${ch.targetUsername}` : (ch.targetDisplayName || 'a player')} — waiting for a reply`
+            : 'Open — waiting for a challenger')
+          : ch.status === 'declined'
+            ? `Declined by ${ch.targetUsername ? `@${ch.targetUsername}` : (ch.targetDisplayName || 'the player')}`
+            : 'Cancelled';
 
     const labelColor = isEnded ? theme.textMuted : isAccepted ? theme.success : isOpen ? theme.accent : theme.textMuted;
 
@@ -433,40 +415,6 @@ export default function ChallengeHubScreen({ route, navigation }) {
     const isSpecificMode = !isOpenMode;
 
     return (
-<<<<<<< HEAD
-      <LinearGradient
-        colors={['#121138', '#0F1336', '#1B1139']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.createShell}
-      >
-        {/* Hero Header */}
-        <View style={styles.heroRow}>
-          <LinearGradient
-            colors={['#9333EA', '#5B21B6']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.heroTargetBadge}
-          >
-            <Target size={26} color="#FBBF24" />
-          </LinearGradient>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.heroTitle}>
-              Challenge a <Text style={styles.heroTitleAccent}>Player</Text>
-            </Text>
-            <Text style={styles.heroSub}>
-              Choose how you want to play this match.
-            </Text>
-          </View>
-          <View style={styles.heroRightCluster}>
-            <Dices size={22} color="#E2E8F0" />
-            <Swords size={18} color="#F472B6" style={{ marginLeft: -4, marginTop: 6 }} />
-          </View>
-        </View>
-
-        {/* Existing Game Selector */}
-        <View style={styles.gameSelectorRow}>
-=======
       <View>
         <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Game</Text>
         {lockedGameType ? (
@@ -474,35 +422,33 @@ export default function ChallengeHubScreen({ route, navigation }) {
             {GAME_BY_TYPE[lockedGameType].name}
           </Text>
         ) : (
-        <View style={styles.tierGrid}>
->>>>>>> b6f8d6e8b1ee86b2c40003456fc25eabf87ab49c
-          {Object.keys(GAME_BY_TYPE).map((gt) => {
-            const selected = createGameType === gt;
-            return (
-              <TouchableOpacity
-                key={gt}
-                activeOpacity={0.85}
-                onPress={() => setCreateGameType(gt)}
-                style={[
-                  styles.createGamePill,
-                  selected && styles.createGamePillActive,
-                ]}
-              >
-                <Text
+          <View style={styles.tierGrid}>
+            {Object.keys(GAME_BY_TYPE).map((gt) => {
+              const selected = createGameType === gt;
+              return (
+                <TouchableOpacity
+                  key={gt}
+                  activeOpacity={0.85}
+                  onPress={() => setCreateGameType(gt)}
                   style={[
-                    styles.createGamePillText,
-                    selected && styles.createGamePillTextActive,
+                    styles.createGamePill,
+                    selected && styles.createGamePillActive,
                   ]}
                 >
-                  {GAME_BY_TYPE[gt].name}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
+                  <Text
+                    style={[
+                      styles.createGamePillText,
+                      selected && styles.createGamePillTextActive,
+                    ]}
+                  >
+                    {GAME_BY_TYPE[gt].name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         )}
 
-<<<<<<< HEAD
         {/* Two-Card Mode Selector: Open Challenge vs Specific Player */}
         <View style={styles.modeCardsRow}>
           <TouchableOpacity
@@ -537,30 +483,6 @@ export default function ChallengeHubScreen({ route, navigation }) {
               {isOpenMode && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
             </View>
           </TouchableOpacity>
-=======
-        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Challenge a specific player (optional)</Text>
-        <View style={[styles.amountRow, { borderColor: theme.inputBorder }]}>
-          <Text style={[styles.amountPrefix, { color: theme.textSecondary }]}>@</Text>
-          <TextInput
-            value={opponentUsername}
-            // Usernames only contain letters, numbers, _ and -. Strip everything else so a
-            // keyboard's auto-inserted space after a suggestion never ends up in the name.
-            onChangeText={(text) => setOpponentUsername(text.replace(/[^A-Za-z0-9_@-]/g, ''))}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            autoComplete="off"
-            importantForAutofill="no"
-            keyboardType={Platform.OS === 'android' ? 'visible-password' : 'default'}
-            placeholder="their username"
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.amountInput, { color: theme.textPrimary }]}
-          />
-        </View>
-        <Text style={[styles.amountHint, { color: theme.textSecondary }]}>
-          Leave empty to post an open challenge that every player can see.
-        </Text>
->>>>>>> b6f8d6e8b1ee86b2c40003456fc25eabf87ab49c
 
           <TouchableOpacity
             activeOpacity={0.88}
@@ -623,15 +545,12 @@ export default function ChallengeHubScreen({ route, navigation }) {
           <TextInput
             ref={usernameInputRef}
             value={opponentUsername}
-            onChangeText={(val) => {
-              setOpponentUsername(val);
-              if (val.trim()) setChallengeMode('specific');
-            }}
+            onChangeText={setOpponentUsername}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="Enter player's username (e.g. @GamePro)"
-            placeholderTextColor="#94A3B8"
-            style={styles.usernameInputField}
+            placeholder="their username"
+            placeholderTextColor={theme.textSecondary}
+            style={[styles.amountInput, { color: theme.textPrimary }]}
           />
         </View>
 
