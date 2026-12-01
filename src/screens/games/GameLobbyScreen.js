@@ -304,7 +304,7 @@ export default function GameLobbyScreen({ route, navigation }) {
         <BrandLogo size={48} variant="icon" />
         <Text style={[styles.title, { color: theme.textPrimary }]}>{gameName}</Text>
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-          Configure match settings below and play vs Oba or join Quick Match
+          Configure match settings below and play vs Oba or challenge a player
         </Text>
       </View>
 
@@ -725,13 +725,6 @@ export default function GameLobbyScreen({ route, navigation }) {
 
       {!isSearching ? (
         <>
-          <GAButton
-            title="Quick Match (Free Broadcast) ⚡"
-            onPress={handleQuickMatch}
-            variant="outline"
-            icon={<Swords size={20} color="#FFF" />}
-            style={{ marginTop: 12 }}
-          />
           {/* Opens the Challenge Hub on its Create tab, where a username can be entered. */}
           <GAButton
             title="Challenge a Player 🎯"
