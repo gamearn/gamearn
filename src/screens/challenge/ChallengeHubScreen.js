@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   TextInput,
+  Platform,
 } from 'react-native';
 import { ArrowLeft, Swords, Check, Trophy, RefreshCw, Users, User, Info, Gamepad2, Target, Dices } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -32,7 +33,10 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const { theme, isDark } = useTheme();
   const { userProfile } = useAuth();
 
-  const routeGameType = GAME_BY_TYPE[route.params?.gameType] ? route.params.gameType : 'whot';
+  // Set when the player arrives from a specific game's lobby: the hub then
+  // shows only that game instead of asking again.
+  const lockedGameType = GAME_BY_TYPE[route.params?.gameType] ? route.params.gameType : null;
+  const routeGameType = lockedGameType || 'whot';
 
   const [tab, setTab] = useState(['open', 'mine', 'create'].includes(route.params?.tab) ? route.params.tab : 'open'); // open | mine | create
   const [openList, setOpenList] = useState([]);
@@ -47,6 +51,27 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const [opponentUsername, setOpponentUsername] = useState('');
   const [challengeMode, setChallengeMode] = useState('open');
   const usernameInputRef = useRef(null);
+  const [nowTick, setNowTick] = useState(Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const formatElapsed = (createdAt) => {
+    const start = createdAt ? new Date(createdAt).getTime() : nowTick;
+    const secs = Math.max(0, Math.floor((nowTick - (Number.isFinite(start) ? start : nowTick)) / 1000));
+    const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+    const ss = String(secs % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  };
+
+  const handleShareInvite = (ch, mapped) => {
+    const gameLabel = mapped?.name || ch.gameType || 'a game';
+    Share.share({
+      message: `Join my ${gameLabel} challenge on Gamearn!`,
+    }).catch(() => {});
+  };
 
   const sockRef = useRef(null);
 
@@ -63,12 +88,15 @@ export default function ChallengeHubScreen({ route, navigation }) {
   };
 
   const loadAll = useCallback(async (showError = false) => {
-    const [openRes, mineRes] = await Promise.allSettled([challenges.list(), challenges.my()]);
+    const [openRes, mineRes] = await Promise.allSettled([challenges.list(lockedGameType), challenges.my()]);
 
     const openOk = openRes.status === 'fulfilled';
     const mineOk = mineRes.status === 'fulfilled';
     if (openOk) setOpenList(normalizeList(openRes.value));
-    if (mineOk) setMineList(normalizeList(mineRes.value));
+    if (mineOk) {
+      const mine = normalizeList(mineRes.value);
+      setMineList(lockedGameType ? mine.filter((c) => c.gameType === lockedGameType) : mine);
+    }
 
     if (!openOk || !mineOk) {
       const reason = !openOk
@@ -79,7 +107,14 @@ export default function ChallengeHubScreen({ route, navigation }) {
     } else {
       setLoadError(null);
     }
-  }, []);
+  }, [lockedGameType]);
+
+  // A notification tap while the hub is already open only changes params.
+  useEffect(() => {
+    const t = route.params?.tab;
+    if (['open', 'mine', 'create'].includes(t)) setTab(t);
+    if (route.params?.refresh) loadAll();
+  }, [route.params?.tab, route.params?.refresh, loadAll]);
 
   useEffect(() => {
     setLoading(true);
@@ -398,6 +433,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
     const isSpecificMode = !isOpenMode;
 
     return (
+<<<<<<< HEAD
       <LinearGradient
         colors={['#121138', '#0F1336', '#1B1139']}
         start={{ x: 0, y: 0 }}
@@ -430,6 +466,16 @@ export default function ChallengeHubScreen({ route, navigation }) {
 
         {/* Existing Game Selector */}
         <View style={styles.gameSelectorRow}>
+=======
+      <View>
+        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Game</Text>
+        {lockedGameType ? (
+          <Text style={[styles.gameChipText, { color: theme.accent, marginBottom: 16 }]}>
+            {GAME_BY_TYPE[lockedGameType].name}
+          </Text>
+        ) : (
+        <View style={styles.tierGrid}>
+>>>>>>> b6f8d6e8b1ee86b2c40003456fc25eabf87ab49c
           {Object.keys(GAME_BY_TYPE).map((gt) => {
             const selected = createGameType === gt;
             return (
@@ -454,7 +500,9 @@ export default function ChallengeHubScreen({ route, navigation }) {
             );
           })}
         </View>
+        )}
 
+<<<<<<< HEAD
         {/* Two-Card Mode Selector: Open Challenge vs Specific Player */}
         <View style={styles.modeCardsRow}>
           <TouchableOpacity
@@ -489,6 +537,30 @@ export default function ChallengeHubScreen({ route, navigation }) {
               {isOpenMode && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
             </View>
           </TouchableOpacity>
+=======
+        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Challenge a specific player (optional)</Text>
+        <View style={[styles.amountRow, { borderColor: theme.inputBorder }]}>
+          <Text style={[styles.amountPrefix, { color: theme.textSecondary }]}>@</Text>
+          <TextInput
+            value={opponentUsername}
+            // Usernames only contain letters, numbers, _ and -. Strip everything else so a
+            // keyboard's auto-inserted space after a suggestion never ends up in the name.
+            onChangeText={(text) => setOpponentUsername(text.replace(/[^A-Za-z0-9_@-]/g, ''))}
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            autoComplete="off"
+            importantForAutofill="no"
+            keyboardType={Platform.OS === 'android' ? 'visible-password' : 'default'}
+            placeholder="their username"
+            placeholderTextColor={theme.textSecondary}
+            style={[styles.amountInput, { color: theme.textPrimary }]}
+          />
+        </View>
+        <Text style={[styles.amountHint, { color: theme.textSecondary }]}>
+          Leave empty to post an open challenge that every player can see.
+        </Text>
+>>>>>>> b6f8d6e8b1ee86b2c40003456fc25eabf87ab49c
 
           <TouchableOpacity
             activeOpacity={0.88}
