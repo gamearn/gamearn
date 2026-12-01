@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   TextInput,
+  Platform,
 } from 'react-native';
 import { ArrowLeft, Swords, Check, Trophy, RefreshCw } from 'lucide-react-native';
 import BrandLogo from '../../components/BrandLogo';
@@ -441,9 +442,15 @@ export default function ChallengeHubScreen({ route, navigation }) {
           <Text style={[styles.amountPrefix, { color: theme.textSecondary }]}>@</Text>
           <TextInput
             value={opponentUsername}
-            onChangeText={setOpponentUsername}
+            // Usernames only contain letters, numbers, _ and -. Strip everything else so a
+            // keyboard's auto-inserted space after a suggestion never ends up in the name.
+            onChangeText={(text) => setOpponentUsername(text.replace(/[^A-Za-z0-9_@-]/g, ''))}
             autoCapitalize="none"
             autoCorrect={false}
+            spellCheck={false}
+            autoComplete="off"
+            importantForAutofill="no"
+            keyboardType={Platform.OS === 'android' ? 'visible-password' : 'default'}
             placeholder="their username"
             placeholderTextColor={theme.textSecondary}
             style={[styles.amountInput, { color: theme.textPrimary }]}

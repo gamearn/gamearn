@@ -11,15 +11,25 @@ import {
 import { Gamepad2, Trophy, Coins, Users, Wifi } from 'lucide-react-native';
 import { CrownIcon } from '../../components/SocialIcons';
 import { useAuth } from '../../context/AuthContext';
+import { getCurrentUser } from '../../services/firebase';
 
 export default function SplashScreen({ navigation }) {
   const { user, userProfile, backendReady, loading, signOut } = useAuth();
   const [progress, setProgress] = useState(0);
   const progressAnim = useRef(new Animated.Value(0)).current;
   const hasProceeded = useRef(false);
+  const mountedAt = useRef(Date.now());
+  const proceedRef = useRef(null);
 
   const handleProceed = useCallback(() => {
     if (hasProceeded.current) return;
+    // Firebase can report "no user" once before the saved session is restored. If it
+    // already has a user, give the auth context a moment to catch up (max ~4s)
+    // instead of flashing the Login screen first.
+    if (!user && getCurrentUser() && Date.now() - mountedAt.current < 4000) {
+      setTimeout(() => proceedRef.current && proceedRef.current(), 400);
+      return;
+    }
     hasProceeded.current = true;
     if (!user) {
       navigation.replace('Login');
@@ -33,6 +43,7 @@ export default function SplashScreen({ navigation }) {
       navigation.replace('Login');
     }
   }, [user, userProfile, backendReady, signOut, navigation]);
+  proceedRef.current = handleProceed;
 
   useEffect(() => {
     const tickInterval = !loading ? 70 : 120;
