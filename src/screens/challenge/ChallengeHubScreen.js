@@ -280,7 +280,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
     const isAccepted = ch.status === 'accepted';
     const opts = ch.options || {};
     const settingsSummary = [
-      opts.timer && `Timer: ${opts.timer}`,
+      opts.timer && `${opts.timer}`,
       opts.playerCount && `${opts.playerCount} Players`,
       opts.tokenCount && `${opts.tokenCount} Tokens`,
       opts.cardCount && `${opts.cardCount} Cards`,
@@ -288,23 +288,50 @@ export default function ChallengeHubScreen({ route, navigation }) {
     ].filter(Boolean).join(' • ');
 
     return (
-      <View key={ch.id} style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.inputBorder }]}>
-        <View style={styles.cardHeader}>
-          <View style={styles.cardTitleLeft}>
-            <Swords size={16} color={theme.accent} />
-            <Text style={[styles.cardTitle, { color: theme.textPrimary }]}>
-              {mapped?.name || ch.gameType}
-            </Text>
+      <LinearGradient
+        key={ch.id}
+        colors={['#131736', '#0E122B', '#1A1233']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.incomingCard}
+      >
+        {mapped?.image ? (
+          <Image source={mapped.image} style={styles.incomingTopGameImg} resizeMode="cover" />
+        ) : null}
+
+        <View style={styles.incomingTitleRow}>
+          <View style={styles.incomingSparkLeft} />
+          <Text style={styles.incomingTitle}>
+            {ch.isDirect ? "You've been\nchallenged!" : 'Open Challenge'}
+          </Text>
+          <View style={styles.incomingSparkRight} />
+        </View>
+
+        <View style={styles.incomingAvatarRing}>
+          <Image
+            source={resolveAvatarSource(ch.creatorAvatar || ch.creatorAvatarUrl)}
+            style={styles.incomingAvatarImg}
+          />
+        </View>
+
+        <Text style={styles.incomingChallengerName}>
+          {ch.creatorDisplayName || ch.creatorUsername || 'A player'}
+        </Text>
+
+        <View style={styles.incomingGamePill}>
+          {mapped?.image ? (
+            <Image source={mapped.image} style={styles.gameThumbSmall} resizeMode="cover" />
+          ) : (
+            <Swords size={20} color="#22D3EE" />
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.gamePillTitle}>{mapped?.name || ch.gameType}</Text>
+            {!!settingsSummary && (
+              <Text style={styles.gamePillSub}>{settingsSummary}</Text>
+            )}
           </View>
         </View>
-        <Text style={[styles.cardSub, { color: theme.textSecondary }]}>
-          {ch.isDirect ? '🎯 Challenged you · ' : ''}{ch.creatorDisplayName || 'A player'} · {ch.gameType}
-        </Text>
-        {!!settingsSummary && (
-          <Text style={[styles.cardSub, { color: '#00E5FF', fontWeight: '700', marginTop: 2 }]}>
-            ⚙️ {settingsSummary}
-          </Text>
-        )}
+
         {isEnded ? (
           <View style={styles.endedBanner}>
             <Text style={styles.endedBannerText}>🔒 CHALLENGE ENDED</Text>
@@ -314,21 +341,53 @@ export default function ChallengeHubScreen({ route, navigation }) {
             <Text style={styles.acceptedBannerText}>⚔️ CHALLENGE ACCEPTED</Text>
           </View>
         ) : (
-          <GAButton
-            title="Accept Challenge"
-            onPress={() => acceptChallenge(ch)}
-            loading={busyId === ch.id}
-            disabled={busyId !== null}
-            icon={<Check size={18} color="#FFF" />}
-            style={styles.cardBtn}
-          />
+          <>
+            <View style={styles.respondRingOuter}>
+              <View style={styles.respondRingInner}>
+                <Text style={styles.respondRingLabel}>
+                  {ch.isDirect ? 'Respond in' : 'Live for'}
+                </Text>
+                <Text style={styles.respondRingTime}>{formatElapsed(ch.createdAt)}</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              activeOpacity={0.88}
+              onPress={() => acceptChallenge(ch)}
+              disabled={busyId !== null}
+              style={styles.acceptPillShadow}
+            >
+              <LinearGradient
+                colors={['#38BDF8', '#22D3EE', '#06B6D4']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.acceptPillBtn}
+              >
+                {busyId === ch.id ? (
+                  <ActivityIndicator color="#082F49" size="small" />
+                ) : (
+                  <>
+                    <Check size={19} color="#082F49" strokeWidth={3} />
+                    <Text style={styles.acceptPillText}>Accept</Text>
+                  </>
+                )}
+              </LinearGradient>
+            </TouchableOpacity>
+          </>
         )}
+
         {!isEnded && !isAccepted && ch.isDirect && (
-          <TouchableOpacity onPress={() => declineChallenge(ch)} disabled={busyId !== null} style={styles.cancelLink}>
-            <Text style={[styles.cancelText, { color: theme.danger || '#FF3B30' }]}>Decline</Text>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => declineChallenge(ch)}
+            disabled={busyId !== null}
+            style={styles.declinePillBtn}
+          >
+            <X size={18} color="#E2E8F0" strokeWidth={2.5} />
+            <Text style={styles.declinePillText}>Decline</Text>
           </TouchableOpacity>
         )}
-      </View>
+      </LinearGradient>
     );
   };
 
@@ -338,28 +397,111 @@ export default function ChallengeHubScreen({ route, navigation }) {
     const isOpen = ch.status === 'open';
     const isEnded = ['ended', 'completed', 'finished'].includes(String(ch.status).toLowerCase());
 
-    const label = isEnded
-      ? '🔒 Challenge Ended'
-      : isAccepted
-        ? `⚔️ Challenge Accepted by ${ch.acceptedDisplayName || 'a player'}`
-        : isOpen
-          ? (ch.isDirect
-            ? `Request sent to ${ch.targetUsername ? `@${ch.targetUsername}` : (ch.targetDisplayName || 'a player')} — waiting for a reply`
-            : 'Open — waiting for a challenger')
-          : ch.status === 'declined'
-            ? `Declined by ${ch.targetUsername ? `@${ch.targetUsername}` : (ch.targetDisplayName || 'the player')}`
-            : 'Cancelled';
-
-    const labelColor = isEnded ? theme.textMuted : isAccepted ? theme.success : isOpen ? theme.accent : theme.textMuted;
-
     const opts = ch.options || {};
     const settingsSummary = [
-      opts.timer && `Timer: ${opts.timer}`,
+      opts.timer && `${opts.timer}`,
       opts.playerCount && `${opts.playerCount} Players`,
       opts.tokenCount && `${opts.tokenCount} Tokens`,
       opts.cardCount && `${opts.cardCount} Cards`,
       opts.seedCount && `${opts.seedCount} Seeds`,
     ].filter(Boolean).join(' • ');
+
+    if (isOpen) {
+      return (
+        <LinearGradient
+          key={ch.id}
+          colors={['#070D1F', '#091A2B', '#0A1024']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.waitingCard}
+        >
+          <Text style={styles.waitingTopHeader}>Challenge Sent</Text>
+
+          <View style={styles.matchupZone}>
+            <View style={styles.matchupRingOuter}>
+              <View style={styles.matchupRingInner} />
+            </View>
+            <View style={styles.matchupAvatarsRow}>
+              <View style={styles.matchupAvatarGlow}>
+                <Image
+                  source={resolveAvatarSource(userProfile?.avatar)}
+                  style={styles.matchupAvatarImg}
+                />
+              </View>
+              <View style={styles.matchupDotsRow}>
+                <View style={styles.matchupDot} />
+                <View style={styles.matchupDot} />
+                <View style={styles.matchupDot} />
+              </View>
+              <View style={[styles.matchupAvatarGlow, styles.matchupUnknownCircle]}>
+                <User size={24} color="#94A3B8" />
+                <Text style={styles.matchupQuestion}>?</Text>
+              </View>
+            </View>
+          </View>
+
+          <Text style={styles.waitingTitle}>Waiting for opponent</Text>
+          <Text style={styles.waitingSub}>
+            {ch.isDirect
+              ? `Your challenge was sent to ${ch.targetUsername ? `@${ch.targetUsername}` : (ch.targetDisplayName || 'the player')} and is awaiting acceptance.`
+              : 'Your challenge is live and awaiting an opponent to accept.'}
+          </Text>
+
+          <View style={styles.waitingGamePill}>
+            {mapped?.image ? (
+              <Image source={mapped.image} style={styles.gameThumbLarge} resizeMode="cover" />
+            ) : (
+              <Swords size={22} color="#22D3EE" />
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={styles.gamePillTitle}>{mapped?.name || ch.gameType}</Text>
+              {!!settingsSummary && (
+                <Text style={styles.gamePillSub}>{settingsSummary}</Text>
+              )}
+            </View>
+          </View>
+
+          <View style={styles.timeWaitingPill}>
+            <Clock size={22} color="#E2E8F0" />
+            <View style={{ alignItems: 'center' }}>
+              <Text style={styles.timeWaitingLabel}>Time waiting</Text>
+              <Text style={styles.timeWaitingVal}>{formatElapsed(ch.createdAt)}</Text>
+            </View>
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => handleShareInvite(ch, mapped)}
+            style={styles.shareInviteBtn}
+          >
+            <Share2 size={17} color="#E2E8F0" />
+            <Text style={styles.shareInviteText}>Share Invite</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => cancelChallenge(ch)}
+            disabled={busyId === ch.id}
+            style={styles.waitingCancelLink}
+          >
+            {busyId === ch.id ? (
+              <ActivityIndicator size="small" color="#94A3B8" />
+            ) : (
+              <Text style={styles.waitingCancelText}>Cancel Challenge</Text>
+            )}
+          </TouchableOpacity>
+        </LinearGradient>
+      );
+    }
+
+    const label = isEnded
+      ? '🔒 Challenge Ended'
+      : isAccepted
+        ? `⚔️ Challenge Accepted by ${ch.acceptedDisplayName || 'a player'}`
+        : ch.status === 'declined'
+          ? `Declined by ${ch.targetUsername ? `@${ch.targetUsername}` : (ch.targetDisplayName || 'the player')}`
+          : 'Cancelled';
+
+    const labelColor = isEnded ? theme.textMuted : isAccepted ? theme.success : theme.textMuted;
 
     return (
       <View key={ch.id} style={[styles.card, { backgroundColor: theme.cardBg, borderColor: theme.inputBorder }]}>
@@ -397,15 +539,6 @@ export default function ChallengeHubScreen({ route, navigation }) {
             style={styles.cardBtn}
           />
         )}
-        {isOpen && (
-          <TouchableOpacity onPress={() => cancelChallenge(ch)} disabled={busyId === ch.id} style={styles.cancelLink}>
-            {busyId === ch.id ? (
-              <ActivityIndicator size="small" color={theme.danger || '#FF3B30'} />
-            ) : (
-              <Text style={[styles.cancelText, { color: theme.danger || '#FF3B30' }]}>Cancel Challenge</Text>
-            )}
-          </TouchableOpacity>
-        )}
       </View>
     );
   };
@@ -415,8 +548,13 @@ export default function ChallengeHubScreen({ route, navigation }) {
     const isSpecificMode = !isOpenMode;
 
     return (
-      <View>
-        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Game</Text>
+      <LinearGradient
+        colors={['#121138', '#0F1336', '#1B1139']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.createShell}
+      >
+        <Text style={[styles.sectionTitle, { color: '#FFFFFF' }]}>Game</Text>
         {lockedGameType ? (
           <Text style={[styles.gameChipText, { color: theme.accent, marginBottom: 16 }]}>
             {GAME_BY_TYPE[lockedGameType].name}
@@ -1217,5 +1355,325 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '900',
     letterSpacing: 0.2,
+  },
+  // Waiting for Opponent (Challenge Sent) card
+  waitingCard: {
+    borderRadius: 24,
+    paddingVertical: 22,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: 'rgba(34, 211, 238, 0.25)',
+    gap: 14,
+  },
+  waitingTopHeader: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  matchupZone: {
+    width: '100%',
+    height: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  matchupRingOuter: {
+    position: 'absolute',
+    width: 140,
+    height: 140,
+    borderRadius: 70,
+    borderWidth: 1.5,
+    borderColor: 'rgba(34, 211, 238, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  matchupRingInner: {
+    width: 100,
+    height: 100,
+    borderRadius: 50,
+    borderWidth: 1,
+    borderColor: 'rgba(34, 211, 238, 0.35)',
+    backgroundColor: 'rgba(34, 211, 238, 0.05)',
+  },
+  matchupAvatarsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+  },
+  matchupAvatarGlow: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 2.5,
+    borderColor: '#22D3EE',
+    backgroundColor: '#0F172A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    shadowColor: '#22D3EE',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.45,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  matchupAvatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 38,
+  },
+  matchupUnknownCircle: {
+    backgroundColor: 'rgba(30, 41, 59, 0.85)',
+  },
+  matchupQuestion: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '900',
+    marginTop: -6,
+  },
+  matchupDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  matchupDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#22D3EE',
+  },
+  waitingTitle: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '900',
+    textAlign: 'center',
+  },
+  waitingSub: {
+    color: '#CBD5E1',
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    paddingHorizontal: 10,
+  },
+  waitingGamePill: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.2)',
+  },
+  gameThumbLarge: {
+    width: 56,
+    height: 44,
+    borderRadius: 10,
+  },
+  gameThumbSmall: {
+    width: 44,
+    height: 36,
+    borderRadius: 9,
+  },
+  gamePillTitle: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  gamePillSub: {
+    color: '#94A3B8',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  timeWaitingPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 28,
+    borderRadius: 32,
+    backgroundColor: 'rgba(8, 51, 68, 0.68)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(34, 211, 238, 0.5)',
+    shadowColor: '#22D3EE',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 4,
+  },
+  timeWaitingLabel: {
+    color: '#CBD5E1',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  timeWaitingVal: {
+    color: '#FFFFFF',
+    fontSize: 21,
+    fontWeight: '900',
+    letterSpacing: 1,
+  },
+  shareInviteBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 26,
+    backgroundColor: 'rgba(8, 51, 68, 0.45)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(34, 211, 238, 0.45)',
+  },
+  shareInviteText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  waitingCancelLink: {
+    paddingVertical: 6,
+  },
+  waitingCancelText: {
+    color: '#CBD5E1',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  // Incoming Challenge card
+  incomingCard: {
+    borderRadius: 24,
+    paddingVertical: 20,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: 'rgba(148, 163, 184, 0.24)',
+    gap: 12,
+  },
+  incomingTopGameImg: {
+    width: 78,
+    height: 46,
+    borderRadius: 12,
+  },
+  incomingTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  incomingSparkLeft: {
+    width: 14,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#F59E0B',
+    transform: [{ rotate: '25deg' }],
+  },
+  incomingSparkRight: {
+    width: 14,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#F59E0B',
+    transform: [{ rotate: '-25deg' }],
+  },
+  incomingTitle: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '900',
+    textAlign: 'center',
+    lineHeight: 26,
+  },
+  incomingAvatarRing: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    borderWidth: 2.5,
+    borderColor: '#F59E0B',
+    overflow: 'hidden',
+    backgroundColor: '#312E81',
+  },
+  incomingAvatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 36,
+  },
+  incomingChallengerName: {
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  incomingGamePill: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.2)',
+  },
+  respondRingOuter: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    borderWidth: 4,
+    borderColor: '#F59E0B',
+    borderTopColor: 'rgba(148, 163, 184, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginVertical: 4,
+  },
+  respondRingInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  respondRingLabel: {
+    color: '#CBD5E1',
+    fontSize: 10.5,
+    fontWeight: '600',
+  },
+  respondRingTime: {
+    color: '#FFFFFF',
+    fontSize: 19,
+    fontWeight: '900',
+    marginTop: 1,
+  },
+  acceptPillShadow: {
+    width: '100%',
+    borderRadius: 28,
+    shadowColor: '#22D3EE',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  acceptPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 14,
+    borderRadius: 28,
+  },
+  acceptPillText: {
+    color: '#082F49',
+    fontSize: 16,
+    fontWeight: '900',
+  },
+  declinePillBtn: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    borderRadius: 28,
+    borderWidth: 1.5,
+    borderColor: 'rgba(148, 163, 184, 0.32)',
+    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+  },
+  declinePillText: {
+    color: '#E2E8F0',
+    fontSize: 15,
+    fontWeight: '700',
   },
 });
