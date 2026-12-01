@@ -361,11 +361,11 @@ export default function GameResultScreen({ route, navigation }) {
     }
   };
 
-  // Total stats matching Profile, Admin, and Leaderboard
+  // Per-game specific stats for this individual game only (Whot, Ludo, Ayo, or Draughts)
   const currentGameStats = localGameStats || userProfile?.gameStats?.[statsKey] || (isCheckers ? (userProfile?.gameStats?.draft || userProfile?.gameStats?.draughts) : {}) || {};
-  const thisGamePlayed = localTotalStats ? localTotalStats.gamesPlayed : Math.max(Number(userProfile?.gamesPlayed ?? 0), Number(currentGameStats.gamesPlayed ?? 0));
-  const thisGameWins = localTotalStats ? localTotalStats.wins : Math.max(Number(userProfile?.wins ?? userProfile?.gamesWon ?? 0), Number(currentGameStats.wins ?? 0));
-  const thisGameLosses = localTotalStats ? localTotalStats.losses : Math.max(Number(userProfile?.losses ?? userProfile?.gamesLost ?? 0), Number(currentGameStats.losses ?? 0));
+  const thisGamePlayed = Number(currentGameStats.gamesPlayed ?? currentGameStats.plays ?? 0);
+  const thisGameWins = Number(currentGameStats.wins ?? 0);
+  const thisGameLosses = Number(currentGameStats.losses ?? 0);
   const winRate = thisGamePlayed > 0 ? Math.round((thisGameWins / thisGamePlayed) * 100) : 0;
 
   const streakCount = Number(userProfile?.streak ?? userProfile?.currentStreak ?? 0);
