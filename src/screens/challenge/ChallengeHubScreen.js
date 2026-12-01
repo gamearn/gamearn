@@ -10,7 +10,8 @@ import {
   RefreshControl,
   TextInput,
 } from 'react-native';
-import { ArrowLeft, Swords, Check, Trophy, RefreshCw } from 'lucide-react-native';
+import { ArrowLeft, Swords, Check, Trophy, RefreshCw, Users, User, Info, Gamepad2, Target, Dices } from 'lucide-react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import BrandLogo from '../../components/BrandLogo';
 import GAButton from '../../components/GAButton';
 import { useTheme } from '../../context/ThemeContext';
@@ -44,6 +45,8 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const [createGameType, setCreateGameType] = useState(routeGameType);
   const [creating, setCreating] = useState(false);
   const [opponentUsername, setOpponentUsername] = useState('');
+  const [challengeMode, setChallengeMode] = useState('open');
+  const usernameInputRef = useRef(null);
 
   const sockRef = useRef(null);
 
@@ -391,25 +394,60 @@ export default function ChallengeHubScreen({ route, navigation }) {
   };
 
   const renderCreate = () => {
+    const isOpenMode = challengeMode === 'open' && !opponentUsername.trim();
+    const isSpecificMode = !isOpenMode;
+
     return (
-      <View>
-        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Game</Text>
-        <View style={styles.tierGrid}>
+      <LinearGradient
+        colors={['#121138', '#0F1336', '#1B1139']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.createShell}
+      >
+        {/* Hero Header */}
+        <View style={styles.heroRow}>
+          <LinearGradient
+            colors={['#9333EA', '#5B21B6']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.heroTargetBadge}
+          >
+            <Target size={26} color="#FBBF24" />
+          </LinearGradient>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroTitle}>
+              Challenge a <Text style={styles.heroTitleAccent}>Player</Text>
+            </Text>
+            <Text style={styles.heroSub}>
+              Choose how you want to play this match.
+            </Text>
+          </View>
+          <View style={styles.heroRightCluster}>
+            <Dices size={22} color="#E2E8F0" />
+            <Swords size={18} color="#F472B6" style={{ marginLeft: -4, marginTop: 6 }} />
+          </View>
+        </View>
+
+        {/* Existing Game Selector */}
+        <View style={styles.gameSelectorRow}>
           {Object.keys(GAME_BY_TYPE).map((gt) => {
             const selected = createGameType === gt;
             return (
               <TouchableOpacity
                 key={gt}
+                activeOpacity={0.85}
                 onPress={() => setCreateGameType(gt)}
                 style={[
-                  styles.gameChip,
-                  {
-                    backgroundColor: selected ? theme.cardBg : theme.inputBg,
-                    borderColor: selected ? theme.primary : theme.inputBorder,
-                  },
+                  styles.createGamePill,
+                  selected && styles.createGamePillActive,
                 ]}
               >
-                <Text style={[styles.gameChipText, { color: selected ? theme.accent : theme.textMuted }]}>
+                <Text
+                  style={[
+                    styles.createGamePillText,
+                    selected && styles.createGamePillTextActive,
+                  ]}
+                >
                   {GAME_BY_TYPE[gt].name}
                 </Text>
               </TouchableOpacity>
@@ -417,42 +455,162 @@ export default function ChallengeHubScreen({ route, navigation }) {
           })}
         </View>
 
-        <Text style={[styles.sectionTitle, { color: theme.textPrimary }]}>Challenge a specific player (optional)</Text>
-        <View style={[styles.amountRow, { borderColor: theme.inputBorder }]}>
-          <Text style={[styles.amountPrefix, { color: theme.textSecondary }]}>@</Text>
-          <TextInput
-            value={opponentUsername}
-            onChangeText={setOpponentUsername}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="their username"
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.amountInput, { color: theme.textPrimary }]}
-          />
-        </View>
-        <Text style={[styles.amountHint, { color: theme.textSecondary }]}>
-          Leave empty to post an open challenge that every player can see.
-        </Text>
+        {/* Two-Card Mode Selector: Open Challenge vs Specific Player */}
+        <View style={styles.modeCardsRow}>
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => {
+              setChallengeMode('open');
+              setOpponentUsername('');
+            }}
+            style={[
+              styles.modeCard,
+              isOpenMode ? styles.modeCardOpenActive : styles.modeCardInactive,
+            ]}
+          >
+            <View
+              style={[
+                styles.modeIconCircle,
+                isOpenMode ? styles.modeIconCircleCyan : styles.modeIconCircleMuted,
+              ]}
+            >
+              <Users size={18} color={isOpenMode ? '#22D3EE' : '#E2E8F0'} />
+            </View>
+            <View style={styles.modeCardBody}>
+              <Text style={styles.modeCardTitle}>Open Challenge</Text>
+              <Text style={styles.modeCardSub}>Let any player accept your challenge.</Text>
+            </View>
+            <View
+              style={[
+                styles.modeRadio,
+                isOpenMode ? styles.modeRadioChecked : styles.modeRadioUnchecked,
+              ]}
+            >
+              {isOpenMode && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+            </View>
+          </TouchableOpacity>
 
-        <View style={[styles.amountCard, { backgroundColor: theme.cardBg, borderColor: theme.inputBorder }]}>
-          <Text style={[styles.freeNote, { color: theme.textSecondary }]}>
-            Challenges are free to create and play — no entry fee, no stake, no prize pool.
+          <TouchableOpacity
+            activeOpacity={0.88}
+            onPress={() => {
+              setChallengeMode('specific');
+              setTimeout(() => usernameInputRef.current?.focus(), 60);
+            }}
+            style={[
+              styles.modeCard,
+              isSpecificMode ? styles.modeCardOpenActive : styles.modeCardInactive,
+            ]}
+          >
+            <View
+              style={[
+                styles.modeIconCircle,
+                isSpecificMode ? styles.modeIconCircleCyan : styles.modeIconCircleMuted,
+              ]}
+            >
+              <User size={18} color={isSpecificMode ? '#22D3EE' : '#E2E8F0'} />
+            </View>
+            <View style={styles.modeCardBody}>
+              <Text style={styles.modeCardTitle}>Specific Player</Text>
+              <Text style={styles.modeCardSub}>Challenge a particular player by username.</Text>
+            </View>
+            <View
+              style={[
+                styles.modeRadio,
+                isSpecificMode ? styles.modeRadioChecked : styles.modeRadioUnchecked,
+              ]}
+            >
+              {isSpecificMode && <Check size={12} color="#FFFFFF" strokeWidth={3} />}
+            </View>
+          </TouchableOpacity>
+        </View>
+
+        {/* Info Banner */}
+        <View style={styles.infoBanner}>
+          <View style={styles.infoIconBadge}>
+            <Info size={18} color="#22D3EE" />
+          </View>
+          <Text style={styles.infoBannerText}>
+            Select <Text style={styles.infoBannerHighlight}>Open Challenge</Text> to play with any available player, or choose <Text style={styles.infoBannerHighlight}>Specific Player</Text> and enter the player’s username below.
           </Text>
         </View>
 
-        <Text style={[styles.note, { color: theme.textMuted }]}>
-          Open challenges have no expiry. Every player is notified; your match
-          starts once an acceptor joins and you rejoin the room.
-        </Text>
+        {/* Enter Username (Optional) */}
+        <View style={styles.usernameHeaderRow}>
+          <User size={16} color="#E2E8F0" />
+          <Text style={styles.usernameLabel}>
+            Enter Username <Text style={styles.usernameOptional}>(Optional)</Text>
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.usernameInputBox,
+            isSpecificMode && styles.usernameInputBoxFocused,
+          ]}
+        >
+          <Text style={styles.usernameAtPrefix}>@</Text>
+          <TextInput
+            ref={usernameInputRef}
+            value={opponentUsername}
+            onChangeText={(val) => {
+              setOpponentUsername(val);
+              if (val.trim()) setChallengeMode('specific');
+            }}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="Enter player's username (e.g. @GamePro)"
+            placeholderTextColor="#94A3B8"
+            style={styles.usernameInputField}
+          />
+        </View>
 
-        <GAButton
-          title={opponentUsername.trim() ? 'Send Challenge Request' : 'Create Challenge'}
+        {/* Good to Know Card */}
+        <View style={styles.goodToKnowCard}>
+          <View style={styles.goodToKnowIconCircle}>
+            <Gamepad2 size={24} color="#A78BFA" />
+          </View>
+          <View style={styles.goodToKnowDivider} />
+          <View style={styles.goodToKnowBody}>
+            <Text style={styles.goodToKnowTitle}>Good to Know</Text>
+            {[
+              'Challenges are free to create and play.',
+              'No entry fee, no stake, and no prize pool.',
+              'Open challenges do not expire.',
+              'Your match starts once a player accepts and you both join the room.',
+            ].map((item, idx) => (
+              <View key={idx} style={styles.goodToKnowRow}>
+                <Check size={14} color="#10B981" strokeWidth={3} style={{ marginTop: 2 }} />
+                <Text style={styles.goodToKnowItemText}>{item}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Primary Orange/Gold Gradient Button */}
+        <TouchableOpacity
+          activeOpacity={0.88}
           onPress={create}
-          loading={creating}
-          icon={<Swords size={20} color="#FFF" />}
-          style={{ marginTop: 20 }}
-        />
-      </View>
+          disabled={creating}
+          style={styles.createCtaShadow}
+        >
+          <LinearGradient
+            colors={['#FBBF24', '#F59E0B', '#EA580C']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.createCtaGradient}
+          >
+            {creating ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <>
+                <Swords size={22} color="#FFFFFF" />
+                <Text style={styles.createCtaText}>
+                  {opponentUsername.trim() ? 'Send Challenge Request' : 'Create Challenge'}
+                </Text>
+              </>
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </LinearGradient>
     );
   };
 
@@ -796,5 +954,277 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 0.5,
+  },
+  createShell: {
+    borderRadius: 22,
+    padding: 16,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(139, 92, 246, 0.28)',
+  },
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  heroTargetBadge: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'rgba(251, 191, 36, 0.55)',
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+  },
+  heroTitleAccent: {
+    color: '#FBBF24',
+  },
+  heroSub: {
+    color: '#CBD5E1',
+    fontSize: 12.5,
+    marginTop: 2,
+  },
+  heroRightCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  gameSelectorRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  createGamePill: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(26, 27, 65, 0.85)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(148, 163, 184, 0.22)',
+  },
+  createGamePillActive: {
+    backgroundColor: 'rgba(8, 51, 68, 0.8)',
+    borderColor: '#22D3EE',
+  },
+  createGamePillText: {
+    color: '#94A3B8',
+    fontSize: 12.5,
+    fontWeight: '800',
+  },
+  createGamePillTextActive: {
+    color: '#22D3EE',
+  },
+  modeCardsRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  modeCard: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+  },
+  modeCardOpenActive: {
+    backgroundColor: 'rgba(8, 51, 68, 0.72)',
+    borderWidth: 2,
+    borderColor: '#22D3EE',
+  },
+  modeCardInactive: {
+    backgroundColor: 'rgba(26, 27, 65, 0.85)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(148, 163, 184, 0.25)',
+  },
+  modeIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeIconCircleCyan: {
+    backgroundColor: 'rgba(34, 211, 238, 0.18)',
+  },
+  modeIconCircleMuted: {
+    backgroundColor: 'rgba(148, 163, 184, 0.16)',
+  },
+  modeCardBody: {
+    flex: 1,
+  },
+  modeCardTitle: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  modeCardSub: {
+    color: '#CBD5E1',
+    fontSize: 10.5,
+    lineHeight: 14,
+    marginTop: 2,
+  },
+  modeRadio: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeRadioChecked: {
+    backgroundColor: '#22D3EE',
+    borderWidth: 1.5,
+    borderColor: '#22D3EE',
+  },
+  modeRadioUnchecked: {
+    borderWidth: 1.5,
+    borderColor: '#94A3B8',
+    backgroundColor: 'transparent',
+  },
+  infoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: 'rgba(28, 31, 74, 0.9)',
+    borderWidth: 1,
+    borderColor: 'rgba(129, 140, 248, 0.28)',
+  },
+  infoIconBadge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(34, 211, 238, 0.14)',
+  },
+  infoBannerText: {
+    flex: 1,
+    color: '#E2E8F0',
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  infoBannerHighlight: {
+    color: '#FBBF24',
+    fontWeight: '800',
+  },
+  usernameHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  usernameLabel: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  usernameOptional: {
+    color: '#94A3B8',
+    fontWeight: '600',
+  },
+  usernameInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: 'rgba(148, 163, 184, 0.28)',
+    backgroundColor: 'rgba(22, 24, 58, 0.92)',
+    paddingHorizontal: 14,
+  },
+  usernameInputBoxFocused: {
+    borderColor: '#22D3EE',
+  },
+  usernameAtPrefix: {
+    color: '#E2E8F0',
+    fontSize: 18,
+    fontWeight: '800',
+    marginRight: 8,
+  },
+  usernameInputField: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '600',
+    paddingVertical: 13,
+  },
+  goodToKnowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 15,
+    borderRadius: 18,
+    backgroundColor: 'rgba(30, 26, 68, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.28)',
+  },
+  goodToKnowIconCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(139, 92, 246, 0.18)',
+  },
+  goodToKnowDivider: {
+    width: 1,
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+  },
+  goodToKnowBody: {
+    flex: 1,
+    gap: 5,
+  },
+  goodToKnowTitle: {
+    color: '#FBBF24',
+    fontSize: 14.5,
+    fontWeight: '800',
+    marginBottom: 2,
+  },
+  goodToKnowRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  goodToKnowItemText: {
+    flex: 1,
+    color: '#E2E8F0',
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  createCtaShadow: {
+    marginTop: 4,
+    borderRadius: 28,
+    shadowColor: '#F59E0B',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  createCtaGradient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 16,
+    borderRadius: 28,
+  },
+  createCtaText: {
+    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '900',
+    letterSpacing: 0.2,
   },
 });
