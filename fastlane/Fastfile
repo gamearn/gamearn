@@ -4,7 +4,7 @@ require 'xcodeproj'
 default_platform(:ios)
 
 platform :ios do
-  desc 'Build an App Store signed IPA without uploading or publishing it'
+  desc 'Build an App Store signed IPA and optionally upload it to TestFlight'
   lane :release do
     root = File.expand_path('..', __dir__)
     config = JSON.parse(File.read(File.join(root, 'app.json')))['expo']
@@ -46,6 +46,7 @@ platform :ios do
       configuration.build_settings['PROVISIONING_PROFILE_SPECIFIER'] = profile
     end
     project.save
+    ipa_path = File.join(root, 'build', 'ios', "gamearn-#{ENV.fetch('BUILD_NUMBER')}.ipa")
     build_app(
       workspace: workspace,
       scheme: target.name,
@@ -60,16 +61,11 @@ platform :ios do
       xcargs: "DEVELOPMENT_TEAM=#{team_id}"
     )
     if ENV['UPLOAD_TESTFLIGHT'] == 'true'
-      upload_to_app_store(
-        ipa: File.join(root, 'build', 'ios', "gamearn-#{ENV.fetch('BUILD_NUMBER')}.ipa"),
+      upload_to_testflight(
+        ipa: ipa_path,
         api_key: api_key,
-        skip_metadata: true,
-        skip_screenshots: true,
-        submit_for_review: false,
-        # App Store Connect API keys cannot run Fastlane's in-app-purchase
-        # precheck. The binary upload itself succeeds; skip this optional
-        # precheck because review submission is handled separately.
-        run_precheck_before_submit: false
+        skip_submission: true,
+        skip_waiting_for_build_processing: true
       )
     end
   end
