@@ -58,7 +58,8 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const usernameInputRef = useRef(null);
   const scrollViewRef = useRef(null);
   const { width: screenWidth } = useWindowDimensions();
-  const isNarrow = screenWidth < 380;
+  const isNarrow = screenWidth < 360;
+  const uiScale = Math.min(1.08, Math.max(0.84, screenWidth / 390));
 
   const sockRef = useRef(null);
 
@@ -551,21 +552,65 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const renderCreate = () => {
     const isOpenMode = challengeMode === 'open' && !opponentUsername.trim();
     const isSpecificMode = !isOpenMode;
+    const activeGame = GAME_BY_TYPE[lockedGameType || createGameType] || GAME_BY_TYPE.whot;
 
     return (
       <LinearGradient
         colors={['#121138', '#0F1336', '#1B1139']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.createShell}
+        style={[styles.createShell, { padding: Math.round(15 * uiScale) }]}
       >
-        <Text style={[styles.sectionTitle, { color: '#FFFFFF' }]}>Game</Text>
+        {/* Hero Header matching mockup */}
+        <View style={styles.heroRow}>
+          <LinearGradient
+            colors={['#9333EA', '#5B21B6']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[
+              styles.heroTargetBadge,
+              {
+                width: Math.round(44 * uiScale),
+                height: Math.round(44 * uiScale),
+                borderRadius: Math.round(22 * uiScale),
+              },
+            ]}
+          >
+            <Target size={Math.round(24 * uiScale)} color="#FBBF24" />
+          </LinearGradient>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.heroTitle, { fontSize: Math.round(20 * uiScale) }]} numberOfLines={1} adjustsFontSizeToFit>
+              Challenge a <Text style={styles.heroTitleAccent}>Player</Text>
+            </Text>
+            <Text style={[styles.heroSub, { fontSize: Math.round(12 * uiScale) }]}>
+              Choose how you want to play this match.
+            </Text>
+          </View>
+          <View style={styles.heroRightCluster}>
+            {activeGame?.image ? (
+              <Image
+                source={activeGame.image}
+                style={{ width: Math.round(42 * uiScale), height: Math.round(32 * uiScale), borderRadius: 8 }}
+                resizeMode="cover"
+              />
+            ) : (
+              <>
+                <Dices size={Math.round(20 * uiScale)} color="#E2E8F0" />
+                <Swords size={Math.round(16 * uiScale)} color="#F472B6" style={{ marginLeft: -4, marginTop: 4 }} />
+              </>
+            )}
+          </View>
+        </View>
+
+        {/* Compact Game Selector */}
         {lockedGameType ? (
-          <Text style={[styles.gameChipText, { color: theme.accent, marginBottom: 16 }]}>
-            {GAME_BY_TYPE[lockedGameType].name}
-          </Text>
+          <View style={styles.lockedGameRow}>
+            <Text style={[styles.createGamePillTextActive, { fontSize: Math.round(12.5 * uiScale) }]}>
+              🎮 {GAME_BY_TYPE[lockedGameType].name}
+            </Text>
+          </View>
         ) : (
-          <View style={styles.tierGrid}>
+          <View style={styles.gameSelectorRow}>
             {Object.keys(GAME_BY_TYPE).map((gt) => {
               const selected = createGameType === gt;
               return (
@@ -581,6 +626,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
                   <Text
                     style={[
                       styles.createGamePillText,
+                      { fontSize: Math.round(12 * uiScale) },
                       selected && styles.createGamePillTextActive,
                     ]}
                   >
@@ -608,14 +654,17 @@ export default function ChallengeHubScreen({ route, navigation }) {
             <View
               style={[
                 styles.modeIconCircle,
+                { width: Math.round(32 * uiScale), height: Math.round(32 * uiScale), borderRadius: Math.round(16 * uiScale) },
                 isOpenMode ? styles.modeIconCircleCyan : styles.modeIconCircleMuted,
               ]}
             >
-              <Users size={18} color={isOpenMode ? '#22D3EE' : '#E2E8F0'} />
+              <Users size={Math.round(17 * uiScale)} color={isOpenMode ? '#22D3EE' : '#E2E8F0'} />
             </View>
             <View style={styles.modeCardBody}>
-              <Text style={styles.modeCardTitle}>Open Challenge</Text>
-              <Text style={styles.modeCardSub}>Let any player accept your challenge.</Text>
+              <Text style={[styles.modeCardTitle, { fontSize: Math.round(13 * uiScale) }]}>Open Challenge</Text>
+              <Text style={[styles.modeCardSub, { fontSize: Math.round(10.5 * uiScale), lineHeight: Math.round(14 * uiScale) }]}>
+                Let any player accept your challenge.
+              </Text>
             </View>
             <View
               style={[
@@ -641,14 +690,17 @@ export default function ChallengeHubScreen({ route, navigation }) {
             <View
               style={[
                 styles.modeIconCircle,
+                { width: Math.round(32 * uiScale), height: Math.round(32 * uiScale), borderRadius: Math.round(16 * uiScale) },
                 isSpecificMode ? styles.modeIconCircleCyan : styles.modeIconCircleMuted,
               ]}
             >
-              <User size={18} color={isSpecificMode ? '#22D3EE' : '#E2E8F0'} />
+              <User size={Math.round(17 * uiScale)} color={isSpecificMode ? '#22D3EE' : '#E2E8F0'} />
             </View>
             <View style={styles.modeCardBody}>
-              <Text style={styles.modeCardTitle}>Specific Player</Text>
-              <Text style={styles.modeCardSub}>Challenge a particular player by username.</Text>
+              <Text style={[styles.modeCardTitle, { fontSize: Math.round(13 * uiScale) }]}>Specific Player</Text>
+              <Text style={[styles.modeCardSub, { fontSize: Math.round(10.5 * uiScale), lineHeight: Math.round(14 * uiScale) }]}>
+                Challenge a particular player by username.
+              </Text>
             </View>
             <View
               style={[
@@ -664,17 +716,17 @@ export default function ChallengeHubScreen({ route, navigation }) {
         {/* Info Banner */}
         <View style={styles.infoBanner}>
           <View style={styles.infoIconBadge}>
-            <Info size={18} color="#22D3EE" />
+            <Info size={Math.round(17 * uiScale)} color="#22D3EE" />
           </View>
-          <Text style={styles.infoBannerText}>
+          <Text style={[styles.infoBannerText, { fontSize: Math.round(11.5 * uiScale), lineHeight: Math.round(16 * uiScale) }]}>
             Select <Text style={styles.infoBannerHighlight}>Open Challenge</Text> to play with any available player, or choose <Text style={styles.infoBannerHighlight}>Specific Player</Text> and enter the player’s username below.
           </Text>
         </View>
 
         {/* Enter Username (Optional) */}
         <View style={styles.usernameHeaderRow}>
-          <User size={16} color="#E2E8F0" />
-          <Text style={styles.usernameLabel}>
+          <User size={Math.round(15 * uiScale)} color="#E2E8F0" />
+          <Text style={[styles.usernameLabel, { fontSize: Math.round(13.5 * uiScale) }]}>
             Enter Username <Text style={styles.usernameOptional}>(Optional)</Text>
           </Text>
         </View>
@@ -684,7 +736,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
             isSpecificMode && styles.usernameInputBoxFocused,
           ]}
         >
-          <Text style={styles.usernameAtPrefix}>@</Text>
+          <Text style={[styles.usernameAtPrefix, { fontSize: Math.round(17 * uiScale) }]}>@</Text>
           <TextInput
             ref={usernameInputRef}
             value={opponentUsername}
@@ -701,18 +753,18 @@ export default function ChallengeHubScreen({ route, navigation }) {
             autoCorrect={false}
             placeholder="Enter player's username (e.g. @GamePro)"
             placeholderTextColor="#94A3B8"
-            style={styles.usernameInputField}
+            style={[styles.usernameInputField, { fontSize: Math.round(13.5 * uiScale) }]}
           />
         </View>
 
         {/* Good to Know Card */}
         <View style={styles.goodToKnowCard}>
           <View style={styles.goodToKnowIconCircle}>
-            <Gamepad2 size={24} color="#A78BFA" />
+            <Gamepad2 size={Math.round(22 * uiScale)} color="#A78BFA" />
           </View>
           <View style={styles.goodToKnowDivider} />
           <View style={styles.goodToKnowBody}>
-            <Text style={styles.goodToKnowTitle}>Good to Know</Text>
+            <Text style={[styles.goodToKnowTitle, { fontSize: Math.round(14 * uiScale) }]}>Good to Know</Text>
             {[
               'Challenges are free to create and play.',
               'No entry fee, no stake, and no prize pool.',
@@ -720,8 +772,8 @@ export default function ChallengeHubScreen({ route, navigation }) {
               'Your match starts once a player accepts and you both join the room.',
             ].map((item, idx) => (
               <View key={idx} style={styles.goodToKnowRow}>
-                <Check size={14} color="#10B981" strokeWidth={3} style={{ marginTop: 2 }} />
-                <Text style={styles.goodToKnowItemText}>{item}</Text>
+                <Check size={13} color="#10B981" strokeWidth={3} style={{ marginTop: 2 }} />
+                <Text style={[styles.goodToKnowItemText, { fontSize: Math.round(11.5 * uiScale), lineHeight: Math.round(16 * uiScale) }]}>{item}</Text>
               </View>
             ))}
           </View>
@@ -744,8 +796,8 @@ export default function ChallengeHubScreen({ route, navigation }) {
               <ActivityIndicator color="#FFFFFF" size="small" />
             ) : (
               <>
-                <Swords size={22} color="#FFFFFF" />
-                <Text style={styles.createCtaText}>
+                <Swords size={Math.round(20 * uiScale)} color="#FFFFFF" />
+                <Text style={[styles.createCtaText, { fontSize: Math.round(16.5 * uiScale) }]}>
                   {opponentUsername.trim() ? 'Send Challenge Request' : 'Create Challenge'}
                 </Text>
               </>
@@ -1160,6 +1212,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
+  },
+  lockedGameRow: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: 'rgba(8, 51, 68, 0.8)',
+    borderWidth: 1,
+    borderColor: '#22D3EE',
   },
   createGamePill: {
     paddingHorizontal: 13,
