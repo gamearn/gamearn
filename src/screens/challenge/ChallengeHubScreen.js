@@ -12,6 +12,8 @@ import {
   Platform,
   Image,
   Share,
+  KeyboardAvoidingView,
+  useWindowDimensions,
 } from 'react-native';
 import { ArrowLeft, Swords, Check, Trophy, RefreshCw, Users, User, Info, Gamepad2, Target, Dices, Clock, Share2, X } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -54,6 +56,9 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const [opponentUsername, setOpponentUsername] = useState('');
   const [challengeMode, setChallengeMode] = useState('open');
   const usernameInputRef = useRef(null);
+  const scrollViewRef = useRef(null);
+  const { width: screenWidth } = useWindowDimensions();
+  const isNarrow = screenWidth < 380;
 
   const sockRef = useRef(null);
 
@@ -588,7 +593,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
         )}
 
         {/* Two-Card Mode Selector: Open Challenge vs Specific Player */}
-        <View style={styles.modeCardsRow}>
+        <View style={[styles.modeCardsRow, isNarrow && { flexDirection: 'column' }]}>
           <TouchableOpacity
             activeOpacity={0.88}
             onPress={() => {
@@ -683,12 +688,20 @@ export default function ChallengeHubScreen({ route, navigation }) {
           <TextInput
             ref={usernameInputRef}
             value={opponentUsername}
-            onChangeText={setOpponentUsername}
+            onChangeText={(val) => {
+              setOpponentUsername(val);
+              if (val.trim()) setChallengeMode('specific');
+            }}
+            onFocus={() => {
+              setTimeout(() => {
+                scrollViewRef.current?.scrollTo({ y: isNarrow ? 260 : 180, animated: true });
+              }, 160);
+            }}
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="their username"
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.amountInput, { color: theme.textPrimary }]}
+            placeholder="Enter player's username (e.g. @GamePro)"
+            placeholderTextColor="#94A3B8"
+            style={styles.usernameInputField}
           />
         </View>
 
@@ -796,22 +809,36 @@ export default function ChallengeHubScreen({ route, navigation }) {
           <ActivityIndicator size="large" color={theme.primary} />
         </View>
       ) : (
-        <ScrollView
-          contentContainerStyle={styles.content}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 20 : 0}
         >
-          {tab === 'open' &&
-            (openList.length === 0
-              ? renderEmpty('No open challenges right now. Create one and every player will be notified.')
-              : openList.map(renderOpenItem))}
+          <ScrollView
+            ref={scrollViewRef}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
+            automaticallyAdjustKeyboardInsets={true}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.content,
+              { paddingHorizontal: isNarrow ? 14 : 18, paddingBottom: 140 },
+            ]}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          >
+            {tab === 'open' &&
+              (openList.length === 0
+                ? renderEmpty('No open challenges right now. Create one and every player will be notified.')
+                : openList.map(renderOpenItem))}
 
-          {tab === 'mine' &&
-            (mineList.length === 0
-              ? renderEmpty('You have not created or accepted any challenges yet.')
-              : mineList.map(renderMineItem))}
+            {tab === 'mine' &&
+              (mineList.length === 0
+                ? renderEmpty('You have not created or accepted any challenges yet.')
+                : mineList.map(renderMineItem))}
 
-          {tab === 'create' && renderCreate()}
-        </ScrollView>
+            {tab === 'create' && renderCreate()}
+          </ScrollView>
+        </KeyboardAvoidingView>
       )}
     </View>
   );
