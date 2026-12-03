@@ -34,6 +34,25 @@ const GAME_BY_TYPE = {
   draughts: { gameId: 'draft', targetScreen: 'DraughtsGame', name: 'Dráfù', image: require('../../../assets/games/draughts_3d.jpg') },
 };
 
+const formatElapsed = (createdAt) => {
+  if (!createdAt) return '00:00';
+  const startMs = typeof createdAt === 'number' ? createdAt : Date.parse(createdAt);
+  if (Number.isNaN(startMs)) return '00:00';
+
+  const diffSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+  const hours = Math.floor(diffSec / 3600);
+  const minutes = Math.floor((diffSec % 3600) / 60);
+  const seconds = diffSec % 60;
+
+  const mm = String(minutes).padStart(2, '0');
+  const ss = String(seconds).padStart(2, '0');
+
+  if (hours > 0) {
+    return `${hours}:${mm}:${ss}`;
+  }
+  return `${mm}:${ss}`;
+};
+
 export default function ChallengeHubScreen({ route, navigation }) {
   const { theme, isDark } = useTheme();
   const { userProfile } = useAuth();
