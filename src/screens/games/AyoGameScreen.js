@@ -85,7 +85,7 @@ export default function AyoGameScreen({ route, navigation }) {
         gameId: 'ayo',
         gameName: 'Ayò Ọ̀pọ́n',
         targetScreen: 'AyoGame',
-        matchId: (isMultiplayer ? params.roomId : null) || snapshot?.roomId || snapshot?.sessionId || null,
+        matchId: (isMultiplayer ? params.roomId : null) || null,
         stake: isMultiplayer ? (params.stake || 250) : 0,
         matchSettings: {
           ...route.params,

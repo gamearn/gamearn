@@ -481,7 +481,7 @@ export default function LudoGameScreen({ route, navigation }) {
         gameId: 'ludo',
         gameName: 'Ludo',
         targetScreen: 'LudoGame',
-        matchId: roomId || activeSnapshot?.roomId || activeSnapshot?.sessionId || null,
+        matchId: session?.sessionId || roomId || activeSnapshot?.roomId || activeSnapshot?.sessionId || null,
         stake: multiplayer ? stake : 0,
         matchSettings: { ...params, mode, playerCount, tokenCount, diceCount, timer },
       });

@@ -142,7 +142,7 @@ export default function WhotGameScreen({ route, navigation }) {
       gameId: 'whot',
       gameName: 'Whot',
       targetScreen: 'WhotGame',
-      matchId: (multiplayer ? params.roomId : null) || snapshot?.roomId || snapshot?.sessionId || null,
+      matchId: session?.sessionId || (multiplayer ? params.roomId : null) || snapshot?.roomId || snapshot?.sessionId || null,
       stake: multiplayer ? stake : 0,
       matchSettings: { ...params, mode, cardCount: effectiveCards, playerCount: effectiveSeats, vsOba: isVsOba, timer },
     });

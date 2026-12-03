@@ -80,7 +80,7 @@ export default function DraughtsGameScreen({ route, navigation }) {
       gameId: 'draft',
       gameName: 'Dráfù Game',
       targetScreen: 'DraughtsGame',
-      matchId: (isMultiplayer ? roomId : null) || snapshot?.roomId || snapshot?.sessionId || null,
+      matchId: session?.sessionId || (isMultiplayer ? roomId : null) || snapshot?.roomId || snapshot?.sessionId || null,
       stake: isMultiplayer ? stake : 0,
       matchSettings: { ...route.params, mode, playerColor: chosenColor, timer },
     });

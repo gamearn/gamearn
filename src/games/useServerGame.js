@@ -40,7 +40,11 @@ export function useServerGame({ gameType, roomId, uid, options = {} }) {
     setChats([]);
     const receive = (snapshot, reset = false, poll = false, receivedAt = Date.now()) => {
       if (!alive || !snapshot?.players) return;
-      snapshot = { ...snapshot, clockOffset: (snapshot.serverTime || receivedAt) - receivedAt };
+      snapshot = {
+        ...snapshot,
+        sessionId: snapshot.sessionId || sessionId || roomId || null,
+        clockOffset: (snapshot.serverTime || receivedAt) - receivedAt,
+      };
       setModel((old) => {
         if (poll && snapshot.stateVersion != null && snapshot.stateVersion === old.snapshot?.stateVersion) return old;
         if (!reset && old.snapshot?.status === 'completed' && snapshot.status !== 'completed') return old;
@@ -232,7 +236,7 @@ export function useServerGame({ gameType, roomId, uid, options = {} }) {
     ? Math.max(0, Math.ceil((model.snapshot.turnDeadline - now - (model.snapshot.clockOffset || 0)) / 1000)) : null;
   const canMove = status === 'playing' && secondsRemaining !== 0 && !pending && !transitioning && !model.queue.length && model.snapshot?.status === 'playing' && model.snapshot?.currentPlayerUid === uid;
   return {
-    ...model, secondsRemaining, chats, update: model.queue[0], status, error, pending, canMove, result,
+    ...model, sessionId: model.snapshot?.sessionId || roomId || null, secondsRemaining, chats, update: model.queue[0], status, error, pending, canMove, result,
     complete,
     control: (action) => controller.current?.control(action),
     move: (moveData) => { if (canMove) controller.current?.move(moveData); },
