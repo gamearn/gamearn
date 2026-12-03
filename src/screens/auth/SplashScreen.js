@@ -22,7 +22,7 @@ export default function SplashScreen({ navigation }) {
   const proceedRef = useRef(null);
 
   const handleProceed = useCallback(() => {
-    if (hasProceeded.current) return;
+    if (hasProceeded.current || loading) return;
     // Firebase can report "no user" once before the saved session is restored. If it
     // already has a user, give the auth context a moment to catch up (max ~4s)
     // instead of flashing the Login screen first.
@@ -35,14 +35,10 @@ export default function SplashScreen({ navigation }) {
       navigation.replace('Login');
     } else if (!user.emailVerified && user.providerData?.some(p => p.providerId === 'password')) {
       navigation.replace('EmailVerification', { email: user.email });
-    } else if (backendReady || userProfile?.displayName || userProfile?.username) {
-      navigation.replace('MainTabs');
     } else {
-      // If user session is incomplete, expired, or deleted, sign out and show Login
-      if (typeof signOut === 'function') signOut().catch(() => {});
-      navigation.replace('Login');
+      navigation.replace('MainTabs');
     }
-  }, [user, userProfile, backendReady, signOut, navigation]);
+  }, [loading, user, navigation]);
   proceedRef.current = handleProceed;
 
   useEffect(() => {

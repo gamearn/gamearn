@@ -566,12 +566,18 @@ export const AuthProvider = ({ children }) => {
     } catch (error) {
       console.warn('Backend profile load notice:', error?.message || error);
       setAuthError(friendlyAuthError(error));
-      setUser(null);
-      setUserProfile(null);
-      setBackendReady(false);
-      try {
-        await signOutFirebase();
-      } catch { }
+      const isAuthInvalid = error instanceof ApiError && (error.statusCode === 401 || error.statusCode === 404);
+      if (isAuthInvalid) {
+        setUser(null);
+        setUserProfile(null);
+        setBackendReady(false);
+        try {
+          await signOutFirebase();
+        } catch { }
+      } else if (fbUser) {
+        // Transient network/timeout error: keep the user logged in so they land on Dashboard
+        setUser(fbUser);
+      }
     } finally {
       setLoading(false);
     }
