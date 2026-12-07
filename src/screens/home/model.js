@@ -234,15 +234,10 @@ function leaderboard(dbRows = [], userProfile = null, period = 'Daily', gameType
     const cleanName = rawName.replace(/\s*\(You\)\s*$/, '');
     let plays = Number(row.periodPlays !== undefined ? row.periodPlays : (row.plays ?? 0));
     let wins = Number(row.periodWins !== undefined ? row.periodWins : (row.wins ?? 0));
-
-    if (isUser && effectiveStats) {
-      plays = Math.max(plays, Number(effectiveStats.plays || 0));
-      wins = Math.max(wins, Number(effectiveStats.wins || 0));
-    }
     wins = Math.min(wins, plays);
 
-    const careerP = Math.max(Number(row.careerPlays ?? row.totalPlays ?? 0), isUser ? Number(userProfile?.gamesPlayed ?? 0) : 0, plays);
-    const careerW = Math.max(Number(row.careerWins ?? row.totalWins ?? 0), isUser ? Number(userProfile?.wins ?? 0) : 0, wins);
+    const careerP = Math.max(Number(row.careerPlays ?? row.totalPlays ?? 0), plays);
+    const careerW = Math.max(Number(row.careerWins ?? row.totalWins ?? 0), wins);
     const rowVp = Number(row.vp ?? (isUser ? (userProfile?.valuePoints ?? userProfile?.vp ?? 0) : 0));
     const rowGp = (row.gp != null && Number(row.gp) >= 0)
       ? Number(row.gp)
