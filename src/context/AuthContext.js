@@ -413,12 +413,13 @@ export const AuthProvider = ({ children }) => {
       let permClaimedDaily = 0;
       let storedReferredBy = null;
       try {
-        const [rawF2, rawFollowers, rawEarnedVp, rawPermVp, rawGs, rawDaily, rawRefBy] = await Promise.all([
+        const [rawF2, rawFollowers, rawEarnedVp, rawPermVp, /* rawGs, */ rawDaily, rawRefBy] = await Promise.all([
           AsyncStorage.getItem(`@gamearn_following_v2_${uid}`),
           AsyncStorage.getItem(`@gamearn_permanent_followers_${uid}`),
           AsyncStorage.getItem(`@gamearn_earned_vp_${uid}`),
           AsyncStorage.getItem(`@gamearn_permanent_vp_${uid}`),
-          AsyncStorage.getItem(`@gamearn_gamestats_${uid}`),
+          // Local gameStats storage disabled — leaderboard & game stats come strictly from live server
+          // AsyncStorage.getItem(`@gamearn_gamestats_${uid}`),
           AsyncStorage.getItem(`@gamearn_claimed_daily_milestone_${uid}`),
           AsyncStorage.getItem(`@gamearn_referred_by_${uid}`),
         ]);
@@ -426,7 +427,7 @@ export const AuthProvider = ({ children }) => {
         if (rawFollowers) permFollowers = Number(JSON.parse(rawFollowers)) || 0;
         if (rawEarnedVp) earnedVp = Number(JSON.parse(rawEarnedVp)) || 0;
         if (rawPermVp) legacyPermVp = Number(JSON.parse(rawPermVp)) || 0;
-        if (rawGs) permGameStats = JSON.parse(rawGs) || {};
+        // if (rawGs) permGameStats = JSON.parse(rawGs) || {};
         if (rawDaily) permClaimedDaily = Number(rawDaily) || 0;
         if (rawRefBy) storedReferredBy = String(rawRefBy).trim();
       } catch { }
@@ -905,13 +906,14 @@ export const AuthProvider = ({ children }) => {
         }
       }
       registerKnownPlatformPlayer(updated);
-      if (updates.gameStats && typeof updates.gameStats === 'object') {
-        const jsonGs = JSON.stringify(updated.gameStats || updates.gameStats);
-        if (targetUid) {
-          AsyncStorage.setItem(`@gamearn_gamestats_${targetUid}`, jsonGs).catch(() => { });
-        }
-        AsyncStorage.setItem('@gamearn_gamestats_current', jsonGs).catch(() => { });
-      }
+      // Local gameStats storage disabled — leaderboard & game stats come strictly from live server
+      // if (updates.gameStats && typeof updates.gameStats === 'object') {
+      //   const jsonGs = JSON.stringify(updated.gameStats || updates.gameStats);
+      //   if (targetUid) {
+      //     AsyncStorage.setItem(`@gamearn_gamestats_${targetUid}`, jsonGs).catch(() => { });
+      //   }
+      //   AsyncStorage.setItem('@gamearn_gamestats_current', jsonGs).catch(() => { });
+      // }
       if (updates.lastStreakMilestoneAwarded !== undefined) {
         const mVal = String(updates.lastStreakMilestoneAwarded);
         if (targetUid) {

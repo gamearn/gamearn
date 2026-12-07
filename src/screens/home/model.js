@@ -238,10 +238,10 @@ function leaderboard(dbRows = [], userProfile = null, period = 'Daily', gameType
 
     const careerP = Math.max(Number(row.careerPlays ?? row.totalPlays ?? 0), plays);
     const careerW = Math.max(Number(row.careerWins ?? row.totalWins ?? 0), wins);
-    const rowVp = Number(row.vp ?? (isUser ? (userProfile?.valuePoints ?? userProfile?.vp ?? 0) : 0));
+    const rowVp = Number(row.vp ?? 0);
     const rowGp = (row.gp != null && Number(row.gp) >= 0)
       ? Number(row.gp)
-      : ((isUser && getUserGp() > 0) ? getUserGp() : computeRowGp(careerW, careerP));
+      : computeRowGp(careerW, careerP);
     return {
       id: row.id || row.uid || `player_${index}`,
       uid: row.uid || row.id,
@@ -266,39 +266,12 @@ function leaderboard(dbRows = [], userProfile = null, period = 'Daily', gameType
     };
   });
 
-  // Always guarantee the authenticated user is visible on the board, with accurate stats for the period
-  if (userProfile?.uid) {
-    const hasUser = list.some((item) => item.isUser);
-    if (!hasUser) {
-      const userGp = getUserGp();
-      const rawName = userProfile.username || userProfile.displayName || userProfile.name || 'You';
-      const cleanName = rawName.replace(/\s*\(You\)\s*$/, '');
-      const userCareerP = Number(userProfile.gamesPlayed ?? userProfile.plays ?? 0);
-      const userCareerW = Number(userProfile.wins ?? userProfile.gamesWon ?? 0);
-      list.push({
-        id: userProfile.uid,
-        uid: userProfile.uid,
-        name: `${cleanName} (You)`,
-        displayName: cleanName,
-        username: userProfile.username || cleanName,
-        plays: effectiveStats.plays,
-        wins: effectiveStats.wins,
-        periodPlays: effectiveStats.plays,
-        periodWins: effectiveStats.wins,
-        careerPlays: userCareerP,
-        careerWins: userCareerW,
-        totalPlays: userCareerP,
-        totalWins: userCareerW,
-        gp: userGp,
-        gpText: `${userGp} GP`,
-        vp: Number(userProfile.valuePoints ?? userProfile.vp ?? 0),
-        xp: userGp,
-        avatar: userProfile.avatar || null,
-        isUser: true,
-        rank: list.length + 1,
-      });
-    }
-  }
+  // All leaderboard rows and stats are fetched strictly from the live server (dbRows).
+  // Local userProfile fallback disabled so cached/local stats never duplicate server counts.
+  // if (userProfile?.uid) {
+  //   const hasUser = list.some((item) => item.isUser);
+  //   if (!hasUser) { ... }
+  // }
 
   // Sort so any player with higher plays and wins takes their proper rank
   list.sort((a, b) => {

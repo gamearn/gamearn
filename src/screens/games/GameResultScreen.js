@@ -289,14 +289,12 @@ export default function GameResultScreen({ route, navigation }) {
       }
 
       const uid = userProfile?.uid;
-      const jsonGs = JSON.stringify(updatedStats);
+      // Local gameStats storage disabled — leaderboard & game stats come strictly from live server
+      // const jsonGs = JSON.stringify(updatedStats);
       if (uid) {
-        await Promise.all([
-          AsyncStorage.setItem(`@gamearn_gamestats_${uid}`, jsonGs),
-          AsyncStorage.setItem(`@gamearn_earned_vp_${uid}`, String(newVp)),
-        ]).catch(() => { });
+        await AsyncStorage.setItem(`@gamearn_earned_vp_${uid}`, String(newVp)).catch(() => { });
       }
-      await AsyncStorage.setItem('@gamearn_gamestats_current', jsonGs).catch(() => { });
+      // await AsyncStorage.setItem('@gamearn_gamestats_current', jsonGs).catch(() => { });
 
       await updateProfileData({
         valuePoints: newVp,
