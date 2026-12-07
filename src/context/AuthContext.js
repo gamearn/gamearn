@@ -875,7 +875,7 @@ export const AuthProvider = ({ children }) => {
   }, [user, loadBackendProfile]);
 
   const updateProfileData = useCallback(async (updates) => {
-    const displayName = updates.displayName || updates.username || updates.name;
+    const displayName = updates.displayName || updates.fullName || updates.name || updates.username;
 
     // 1. Instantly update userProfile state in React context and AsyncStorage cache
     // so changes reflect on all screens immediately without waiting on network

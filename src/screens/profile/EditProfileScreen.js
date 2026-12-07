@@ -22,7 +22,7 @@ export default function EditProfileScreen({ navigation }) {
   };
   const sanitizeUsername = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
   const [selectedAvatar, setSelectedAvatar] = useState(initialAvatar);
-  const [fullName, setFullName] = useState(userProfile?.fullName || userProfile?.name || '');
+  const [fullName, setFullName] = useState(userProfile?.fullName || userProfile?.displayName || userProfile?.name || '');
   const [username, setUsername] = useState(sanitizeUsername(userProfile?.username || userProfile?.name || ''));
   const [bio, setBio] = useState(userProfile?.bio || '');
   const [loading, setLoading] = useState(false);
@@ -71,11 +71,12 @@ export default function EditProfileScreen({ navigation }) {
         }
       }
 
+      const cleanFullName = fullName.replace(/\s+/g, ' ').trim();
       await updateProfileData({
-        fullName: fullName.trim(),
+        fullName: cleanFullName,
         username: cleanUsername,
-        name: cleanUsername,
-        displayName: cleanUsername,
+        name: cleanFullName || cleanUsername,
+        displayName: cleanFullName || cleanUsername,
         referralCode: cleanUsername,
         avatar: finalAvatarUri,
         bio: bio.trim(),
