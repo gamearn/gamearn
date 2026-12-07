@@ -39,6 +39,7 @@ export function ServerGameShell({ gameType, title, route, navigation, children, 
       myScore: scores?.[seat] ?? 0, opponentScore: scores?.[1 - seat] ?? 0,
       opponentName: opponent?.uid?.startsWith('bot_') ? 'Oba' : opponent?.displayName || 'Opponent',
       gameId: gameType, gameName: title, targetScreen: 'AyoGame',
+      matchId: session.sessionId || params.roomId || state.roomId || null,
       stake: multiplayer ? params.stake || 0 : 0,
       matchSettings: { ...params, timer: gameOptions.timer },
     });
