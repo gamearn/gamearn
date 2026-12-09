@@ -111,14 +111,25 @@ export const reloadCurrentUser = async () => {
 
 export const onUserChanged = (cb) => {
     const native = getNativeAuth();
-    const emit = () => {
+    let jsSettled = false;
+    let nativeSettled = !native;
+    const emit = (source) => {
+        if (source === 'js') jsSettled = true;
+        if (source === 'native') nativeSettled = true;
         const u = (native && native.currentUser) || auth.currentUser;
+        // Wait until both JS and native auth have reported their initial state
+        // before emitting null so a logged-in user never flashes the Login screen.
+        if (!u && (!jsSettled || !nativeSettled)) return;
         cb(u);
     };
-    const unsubs = [onAuthStateChanged(auth, emit)];
+    const unsubs = [onAuthStateChanged(auth, () => emit('js'))];
     if (native) {
         const mod = require('@react-native-firebase/auth');
-        if (typeof mod.onAuthStateChanged === 'function') unsubs.push(mod.onAuthStateChanged(native, emit));
+        if (typeof mod.onAuthStateChanged === 'function') {
+            unsubs.push(mod.onAuthStateChanged(native, () => emit('native')));
+        } else {
+            nativeSettled = true;
+        }
     }
     return () => { unsubs.forEach((unsub) => unsub()); };
 };
