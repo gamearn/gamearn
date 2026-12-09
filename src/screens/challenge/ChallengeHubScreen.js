@@ -61,6 +61,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
   // shows only that game instead of asking again.
   const lockedGameType = GAME_BY_TYPE[route.params?.gameType] ? route.params.gameType : null;
   const routeGameType = lockedGameType || 'whot';
+  const lobbyMatchOptions = route.params?.matchOptions || null;
 
   const [tab, setTab] = useState(['open', 'mine', 'create'].includes(route.params?.tab) ? route.params.tab : 'open'); // open | mine | create
   const [openList, setOpenList] = useState([]);
@@ -141,25 +142,11 @@ export default function ChallengeHubScreen({ route, navigation }) {
         Alert.alert('Challenge request', `${p?.creatorName || 'A player'} wants to play you at ${GAME_BY_TYPE[p?.gameType]?.name || 'a game'}. Accept or decline it in the Open tab.`);
       },
       onMatchFound: (p) => {
-        // Another player accepted MY challenge -> jump straight into the room.
-        const mapped = GAME_BY_TYPE[p.gameType];
-        if (!mapped) return;
+        // Another player accepted MY challenge -> jump straight into the room
+        // using the exact same game rules configured in Play vs Oba.
         sockRef.current?.disconnect();
         sockRef.current = null;
-        navigation.navigate(mapped.targetScreen, {
-          mode: 'multiplayer',
-          gameId: mapped.gameId,
-          roomId: p.roomId,
-          entryFee: 0,
-          prizePool: 0,
-          opponent: p.opponent,
-          timer: '2m',
-          aiDifficulty: 'auto',
-          tokenCount: 4,
-          playerColor: 'white',
-          cardCount: 6,
-          enableSpecialCards: true,
-        });
+        joinRoom(p);
       },
       onError: () => { },
     });
@@ -188,7 +175,10 @@ export default function ChallengeHubScreen({ route, navigation }) {
       Alert.alert('Unsupported game', 'This challenge is for a game that is not available yet.');
       return;
     }
-    const opts = p.options || {};
+    const opts = { ...(lobbyMatchOptions || {}), ...(p.options || {}) };
+    const cardCount = opts.cardCount ?? opts.cards ?? opts.startCards ?? opts.startingCards ?? 6;
+    const tokenCount = opts.tokenCount ?? opts.tokens ?? 4;
+    const playerCount = opts.playerCount ?? opts.players ?? 2;
     navigation.navigate(mapped.targetScreen, {
       mode: 'multiplayer',
       gameId: mapped.gameId,
@@ -198,12 +188,21 @@ export default function ChallengeHubScreen({ route, navigation }) {
       opponent: p.opponent,
       timer: opts.timer || '2m',
       aiDifficulty: opts.aiDifficulty || 'auto',
-      tokenCount: opts.tokenCount || 4,
-      playerCount: opts.playerCount || 4,
+      tokenCount,
+      tokens: tokenCount,
+      playerCount,
+      players: playerCount,
+      option: opts.option || 'continuous',
       playerColor: opts.playerColor || 'white',
-      cardCount: opts.cardCount || 6,
+      cardCount,
+      cards: cardCount,
+      startCards: cardCount,
+      startingCards: cardCount,
       enableSpecialCards: opts.enableSpecialCards ?? true,
-      seedCount: opts.seedCount || 4,
+      specialCards: opts.specialCards,
+      nulled: opts.nulled,
+      removed: opts.removed,
+      seedCount: opts.seedCount ?? 4,
     });
   };
 
@@ -278,6 +277,9 @@ export default function ChallengeHubScreen({ route, navigation }) {
           playerColor: 'white',
           cardCount: 6,
           enableSpecialCards: true,
+          option: 'continuous',
+          seedCount: 4,
+          ...(lobbyMatchOptions || {}),
         },
       });
       // Optimistically insert the returned challenge so it appears immediately

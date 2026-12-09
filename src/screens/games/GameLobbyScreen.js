@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput, Linking } from 'react-native';
-import { Swords, Settings, ArrowLeft, Wallet, Cpu, Users, Layers, Star } from 'lucide-react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator, TextInput, Linking, Modal, KeyboardAvoidingView, Platform } from 'react-native';
+import { Swords, Settings, ArrowLeft, Wallet, Cpu, Users, Layers, Star, Lock } from 'lucide-react-native';
 import ActiveMatchBanner from '../../components/ActiveMatchBanner';
 import BrandLogo from '../../components/BrandLogo';
 import GAButton from '../../components/GAButton';
@@ -52,6 +52,9 @@ export default function GameLobbyScreen({ route, navigation }) {
     20: true,
   });
   const [seedCount, setSeedCount] = useState(4);
+  const [showDevGateModal, setShowDevGateModal] = useState(false);
+  const [devCodeInput, setDevCodeInput] = useState('');
+  const [devCodeError, setDevCodeError] = useState('');
 
   const nulled = [1, 2, 5, 8, 14]
     .filter((num) => specialCards[num] === false)
@@ -138,6 +141,46 @@ export default function GameLobbyScreen({ route, navigation }) {
       Alert.alert('Matchmaking failed', err?.message || 'Could not join the queue.');
       return false;
     }
+  };
+
+  const buildChallengeMatchOptions = () => ({
+    timer: selectedTimer,
+    tokenCount,
+    playerCount,
+    tokens: tokenCount,
+    players: playerCount,
+    option: playOption,
+    playerColor,
+    cardCount,
+    cards: cardCount,
+    startCards: cardCount,
+    startingCards: cardCount,
+    enableSpecialCards,
+    specialCards,
+    nulled,
+    removed,
+    seedCount,
+  });
+
+  const handleOpenChallengeHub = () => {
+    setDevCodeInput('');
+    setDevCodeError('');
+    setShowDevGateModal(true);
+  };
+
+  const handleUnlockChallengeHub = () => {
+    if (devCodeInput.trim() !== 'gamearn3011') {
+      setDevCodeError('Invalid testing code. Developer access only.');
+      return;
+    }
+    setShowDevGateModal(false);
+    setDevCodeInput('');
+    setDevCodeError('');
+    navigation.navigate('ChallengeHub', {
+      gameType,
+      tab: 'create',
+      matchOptions: buildChallengeMatchOptions(),
+    });
   };
 
   const handlePlayVsOba = () => {
@@ -725,10 +768,10 @@ export default function GameLobbyScreen({ route, navigation }) {
 
       {!isSearching ? (
         <>
-          {/* Opens the Challenge Hub on its Create tab, where a username can be entered. */}
+          {/* Opens the developer testing gate before entering Challenge Hub. */}
           <GAButton
             title="Challenge a Player 🎯"
-            onPress={() => navigation.navigate('ChallengeHub', { gameType, tab: 'create' })}
+            onPress={handleOpenChallengeHub}
             variant="outline"
             icon={<Users size={20} color="#FFF" />}
             style={{ marginTop: 12 }}
@@ -746,6 +789,72 @@ export default function GameLobbyScreen({ route, navigation }) {
           </TouchableOpacity>
         </View>
       )}
+
+      <Modal
+        visible={showDevGateModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowDevGateModal(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.devModalOverlay}
+        >
+          <View style={[styles.devModalCard, { backgroundColor: theme.cardBg || '#111827', borderColor: theme.cardBorder || 'rgba(255,255,255,0.14)' }]}>
+            <View style={styles.devModalIconWrap}>
+              <Lock size={26} color="#F59E0B" />
+            </View>
+            <Text style={[styles.devModalTitle, { color: theme.textPrimary || '#FFFFFF' }]}>
+              Development Under Testing
+            </Text>
+            <Text style={[styles.devModalBody, { color: theme.textSecondary || '#94A3B8' }]}>
+              Challenge a Player is currently under testing. Enter the developer testing code to continue.
+            </Text>
+
+            <TextInput
+              style={[
+                styles.devModalInput,
+                {
+                  color: theme.textPrimary || '#FFFFFF',
+                  backgroundColor: theme.inputBg || 'rgba(255,255,255,0.06)',
+                  borderColor: devCodeError ? '#EF4444' : (theme.inputBorder || 'rgba(255,255,255,0.18)'),
+                },
+              ]}
+              value={devCodeInput}
+              onChangeText={(t) => {
+                setDevCodeInput(t);
+                if (devCodeError) setDevCodeError('');
+              }}
+              placeholder="Enter testing code"
+              placeholderTextColor={theme.textMuted || '#64748B'}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              returnKeyType="done"
+              onSubmitEditing={handleUnlockChallengeHub}
+            />
+
+            {!!devCodeError && (
+              <Text style={styles.devModalError}>{devCodeError}</Text>
+            )}
+
+            <View style={styles.devModalActions}>
+              <TouchableOpacity
+                onPress={() => setShowDevGateModal(false)}
+                style={[styles.devModalCancelBtn, { borderColor: theme.cardBorder || 'rgba(255,255,255,0.18)' }]}
+              >
+                <Text style={[styles.devModalCancelText, { color: theme.textSecondary || '#CBD5E1' }]}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleUnlockChallengeHub}
+                style={styles.devModalUnlockBtn}
+              >
+                <Text style={styles.devModalUnlockText}>Unlock</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </ScrollView>
   );
 }
@@ -1073,5 +1182,88 @@ const styles = StyleSheet.create({
   },
   toggleSegmentTextActive: {
     color: '#FFFFFF',
+  },
+  devModalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  devModalCard: {
+    width: '100%',
+    maxWidth: 380,
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 22,
+    alignItems: 'center',
+  },
+  devModalIconWrap: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  devModalTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 8,
+  },
+  devModalBody: {
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  devModalInput: {
+    width: '100%',
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  devModalError: {
+    width: '100%',
+    color: '#EF4444',
+    fontSize: 12.5,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  devModalActions: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginTop: 18,
+  },
+  devModalCancelBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  devModalCancelText: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  devModalUnlockBtn: {
+    flex: 1,
+    backgroundColor: '#F59E0B',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  devModalUnlockText: {
+    color: '#0B1120',
+    fontSize: 14,
+    fontWeight: '800',
   },
 });
