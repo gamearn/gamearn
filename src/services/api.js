@@ -74,7 +74,13 @@ export const auth = {
     return apiPost('/auth/signup/email-otp/verify', { idToken, email, code }, { auth: false });
   },
 
-  register: async ({ phoneNumber, displayName, fullName, referralCode }) => {
+  checkUsername: (username, excludeUid = null) => {
+    const clean = encodeURIComponent(String(username || '').trim().toLowerCase());
+    const excl = excludeUid ? `&excludeUid=${encodeURIComponent(String(excludeUid))}` : '';
+    return apiGet(`/auth/check-username?username=${clean}${excl}`, { auth: false });
+  },
+
+  register: async ({ phoneNumber, displayName, fullName, username, referralCode }) => {
     const idToken = await getIdToken(false);
     if (!idToken) throw new ApiError({ code: 'AUTH_MISSING', message: 'Not signed in.' });
     return apiPost(
@@ -83,6 +89,7 @@ export const auth = {
         phoneNumber,
         displayName,
         fullName: fullName || displayName,
+        username: username || undefined,
         idToken,
         referralCode: referralCode || undefined,
       },

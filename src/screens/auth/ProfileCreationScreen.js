@@ -16,6 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ArrowLeft, Camera, CheckCircle2 } from 'lucide-react-native';
 import GAButton from '../../components/GAButton';
 import { useAuth } from '../../context/AuthContext';
+import { auth as authApi } from '../../services/api';
 import { AVATAR_PRESETS, resolveAvatarSource } from '../../utils/avatarPresets';
 
 export default function ProfileCreationScreen({ navigation }) {
@@ -38,6 +39,13 @@ export default function ProfileCreationScreen({ navigation }) {
     setLoading(true);
     try {
       const finalUsername = cleanUsername || sanitizeUsername(userProfile?.email?.split('@')[0] || '');
+      if (finalUsername.length >= 3) {
+        const checkRes = await authApi.checkUsername(finalUsername, userProfile?.uid).catch(() => null);
+        if (checkRes?.exists) {
+          Alert.alert('Username Already Exists', 'This username already exists. Please input another username.');
+          return;
+        }
+      }
       await updateProfileData({
         username: finalUsername,
         name: finalUsername,

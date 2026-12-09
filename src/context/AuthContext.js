@@ -787,6 +787,7 @@ export const AuthProvider = ({ children }) => {
         phoneNumber: rawPhone || fallbackPhone,
         displayName: cleanUsername,
         fullName: finalFullName,
+        username: cleanUsername,
         referralCode: finalCode,
       });
       registeredOk = true;

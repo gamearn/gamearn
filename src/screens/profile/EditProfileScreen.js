@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Image, StatusBar, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { ArrowLeft, Camera, CheckCircle2 } from 'lucide-react-native';
+import { ArrowLeft, Camera, CheckCircle2, AlertCircle } from 'lucide-react-native';
 import GAButton from '../../components/GAButton';
 import { useAuth } from '../../context/AuthContext';
+import { auth as authApi } from '../../services/api';
 import { uploadProfileImage } from '../../services/firebase';
 import { useTheme } from '../../context/ThemeContext';
 import { AVATAR_PRESETS, resolveAvatarSource } from '../../utils/avatarPresets';
@@ -26,6 +27,53 @@ export default function EditProfileScreen({ navigation }) {
   const [username, setUsername] = useState(sanitizeUsername(userProfile?.username || userProfile?.name || ''));
   const [bio, setBio] = useState(userProfile?.bio || '');
   const [loading, setLoading] = useState(false);
+  const [usernameTaken, setUsernameTaken] = useState(false);
+  const [checkingUsername, setCheckingUsername] = useState(false);
+  const [usernameAlertMsg, setUsernameAlertMsg] = useState('');
+  const alertTimerRef = useRef(null);
+
+  const triggerThreeSecondUsernameAlert = (msg = 'This username already exists. Please input another username.') => {
+    setUsernameAlertMsg(msg);
+    if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
+    alertTimerRef.current = setTimeout(() => {
+      setUsernameAlertMsg('');
+    }, 3000);
+  };
+
+  useEffect(() => () => {
+    if (alertTimerRef.current) clearTimeout(alertTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    const clean = sanitizeUsername(username);
+    const currentClean = sanitizeUsername(userProfile?.username || '');
+    if (clean.length < 3 || clean === currentClean) {
+      setUsernameTaken(false);
+      setCheckingUsername(false);
+      return;
+    }
+    let active = true;
+    setCheckingUsername(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await authApi.checkUsername(clean, userProfile?.uid);
+        if (!active) return;
+        const exists = Boolean(res?.exists);
+        setUsernameTaken(exists);
+        if (exists) {
+          triggerThreeSecondUsernameAlert('This username already exists. Please input another username.');
+        }
+      } catch {
+        if (active) setUsernameTaken(false);
+      } finally {
+        if (active) setCheckingUsername(false);
+      }
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [username, userProfile?.username, userProfile?.uid]);
 
   const handlePickCustomAvatar = async () => {
     try {
@@ -57,6 +105,23 @@ export default function EditProfileScreen({ navigation }) {
         'Username must be at least 3 characters long and contain only lowercase letters (a-z) and numbers (0-9) with no spaces or special characters.'
       );
       return;
+    }
+    const currentClean = sanitizeUsername(userProfile?.username || '');
+    if (cleanUsername !== currentClean) {
+      if (usernameTaken) {
+        triggerThreeSecondUsernameAlert('This username already exists. Please input another username.');
+        return;
+      }
+      try {
+        const checkRes = await authApi.checkUsername(cleanUsername, userProfile?.uid);
+        if (checkRes?.exists) {
+          setUsernameTaken(true);
+          triggerThreeSecondUsernameAlert('This username already exists. Please input another username.');
+          return;
+        }
+      } catch {
+        // Server PATCH /auth/profile also enforces uniqueness
+      }
     }
     setLoading(true);
     try {
@@ -192,12 +257,29 @@ export default function EditProfileScreen({ navigation }) {
               autoCapitalize="none"
               autoCorrect={false}
             />
-            {username.length >= 3 && (
-              <CheckCircle2 size={20} color="#10B981" style={{ marginLeft: 8 }} />
+            {username.length >= 3 && !checkingUsername && (
+              usernameTaken
+                ? <AlertCircle size={20} color="#EF4444" style={{ marginLeft: 8 }} />
+                : <CheckCircle2 size={20} color="#10B981" style={{ marginLeft: 8 }} />
             )}
           </View>
+          {!!usernameAlertMsg && (
+            <View style={{ backgroundColor: 'rgba(239, 68, 68, 0.16)', borderColor: '#EF4444', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8 }}>
+              <Text style={{ color: '#FCA5A5', fontSize: 12.5, fontWeight: '700' }}>
+                {usernameAlertMsg}
+              </Text>
+            </View>
+          )}
           {username.length >= 3 ? (
-            <Text style={styles.availableText}>Username is valid!</Text>
+            checkingUsername ? (
+              <Text style={[styles.hintText, { color: theme.textMuted }]}>Checking username availability...</Text>
+            ) : usernameTaken ? (
+              <Text style={[styles.hintText, { color: '#EF4444', fontWeight: '700' }]}>
+                This username already exists. Please input another username.
+              </Text>
+            ) : (
+              <Text style={styles.availableText}>Username is available!</Text>
+            )
           ) : (
             <Text style={[styles.hintText, { color: theme.textMuted }]}>
               Only lowercase letters (a-z) and numbers (0-9) allowed. No spaces or special characters.

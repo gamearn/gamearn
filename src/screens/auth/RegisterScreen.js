@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -15,6 +15,7 @@ import GAButton from '../../components/GAButton';
 import GAInput from '../../components/GAInput';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+import { auth as authApi } from '../../services/api';
 
 export default function RegisterScreen({ navigation }) {
   const { theme } = useTheme();
@@ -30,8 +31,47 @@ export default function RegisterScreen({ navigation }) {
   const [agreed, setAgreed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [usernameTaken, setUsernameTaken] = useState(false);
+  const [checkingUsername, setCheckingUsername] = useState(false);
+  const lastAlertedUsernameRef = useRef('');
 
   const sanitizeUsername = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+  useEffect(() => {
+    const clean = sanitizeUsername(username);
+    if (clean.length < 3) {
+      setUsernameTaken(false);
+      setCheckingUsername(false);
+      return;
+    }
+    let active = true;
+    setCheckingUsername(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await authApi.checkUsername(clean);
+        if (!active) return;
+        const exists = Boolean(res?.exists);
+        setUsernameTaken(exists);
+        if (exists) {
+          setError('This username already exists. Please input another username.');
+          if (lastAlertedUsernameRef.current !== clean) {
+            lastAlertedUsernameRef.current = clean;
+            Alert.alert('Username Already Exists', 'This username already exists. Please input another username.');
+          }
+        } else if (error === 'This username already exists. Please input another username.') {
+          setError('');
+        }
+      } catch {
+        if (active) setUsernameTaken(false);
+      } finally {
+        if (active) setCheckingUsername(false);
+      }
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [username]);
 
   const handleRegister = async () => {
     const cleanUsername = sanitizeUsername(username);
@@ -41,6 +81,11 @@ export default function RegisterScreen({ navigation }) {
     }
     if (cleanUsername.length < 3) {
       setError('Username must be at least 3 characters long and contain only lowercase letters (a-z) and numbers (0-9)');
+      return;
+    }
+    if (usernameTaken) {
+      setError('This username already exists. Please input another username.');
+      Alert.alert('Username Already Exists', 'This username already exists. Please input another username.');
       return;
     }
     if (password.length < 8) {
@@ -58,6 +103,13 @@ export default function RegisterScreen({ navigation }) {
     setError('');
     setLoading(true);
     try {
+      const checkRes = await authApi.checkUsername(cleanUsername).catch(() => null);
+      if (checkRes?.exists) {
+        setUsernameTaken(true);
+        setError('This username already exists. Please input another username.');
+        Alert.alert('Username Already Exists', 'This username already exists. Please input another username.');
+        return;
+      }
       await signUp(email.trim(), password, fullName.trim(), phone.trim(), referralCode.trim(), cleanUsername);
       navigation.navigate('EmailVerification', { email: email.trim(), username: cleanUsername });
     } catch (e) {
@@ -140,8 +192,12 @@ export default function RegisterScreen({ navigation }) {
               autoCorrect={false}
               leftIcon={<User size={20} color={theme.textMuted} />}
             />
-            <Text style={{ color: theme.textMuted, fontSize: 11, marginTop: 4 }}>
-              Only lowercase letters (a-z) and numbers (0-9) allowed. No spaces or special characters.
+            <Text style={{ color: usernameTaken ? '#EF4444' : theme.textMuted, fontSize: 11, marginTop: 4 }}>
+              {checkingUsername
+                ? 'Checking username availability...'
+                : usernameTaken
+                  ? 'This username already exists. Please input another username.'
+                  : 'Only lowercase letters (a-z) and numbers (0-9) allowed. No spaces or special characters.'}
             </Text>
           </View>
 
