@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 
-// Set to false when ready to switch from AdMob test ads to live Android unit IDs.
-export const USE_TEST_ADS = true;
+// Using live Android AdMob unit IDs.
+export const USE_TEST_ADS = false;
 
 // Kept disabled until AdMob policy compliance for VP reward claims is confirmed.
 export const ENABLE_REWARD_CLAIM_INTERSTITIAL = false;
