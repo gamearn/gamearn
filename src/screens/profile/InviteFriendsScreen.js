@@ -166,6 +166,7 @@ export default function InviteFriendsScreen({ navigation }) {
   };
 
   const [referrals, setReferrals] = useState([]);
+  const [referredByUser, setReferredByUser] = useState(null);
   const [totalCommissionKobo, setTotalCommissionKobo] = useState(0);
   const [todayCommissionKobo, setTodayCommissionKobo] = useState(0);
   const [featuredTournament, setFeaturedTournament] = useState(null);
@@ -193,11 +194,15 @@ export default function InviteFriendsScreen({ navigation }) {
         }
       };
 
+      let serverReferredBy = null;
       if (res) {
         const payload = res.data || res;
         if (payload?.referralCode) setServerCode(payload.referralCode);
         if (typeof payload?.totalCommissionKobo === 'number') setTotalCommissionKobo(payload.totalCommissionKobo);
         if (typeof payload?.todayCommissionKobo === 'number') setTodayCommissionKobo(payload.todayCommissionKobo);
+        if (payload?.referredBy && (payload.referredBy.uid || payload.referredBy.id)) {
+          serverReferredBy = toUiRef(payload.referredBy);
+        }
         const list = payload?.referrals || (Array.isArray(payload) ? payload : []);
         if (Array.isArray(list)) {
           list.forEach(addRef);
@@ -255,8 +260,9 @@ export default function InviteFriendsScreen({ navigation }) {
         }
       }
 
-      // 3. If I used someone's referral code -> they also count & appear for me!
-      if (myReferredByCode && !myCleanCodes.has(myReferredByCode)) {
+      // 3. If I used someone's referral code -> show in the separate "Referred By" section (never count as my referral!)
+      let resolvedReferrer = serverReferredBy;
+      if (!resolvedReferrer && myReferredByCode && !myCleanCodes.has(myReferredByCode)) {
         let referrerMatch = playersList.find((p) => {
           const pUname = String(p.username || '').toLowerCase().replace(/[^a-z0-9]/g, '');
           const pDname = String(p.displayName || p.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -276,17 +282,11 @@ export default function InviteFriendsScreen({ navigation }) {
             referrerMatch = sArr.find((p) => (p.uid || p.id) !== uid) || null;
           } catch {}
         }
-        if (referrerMatch) {
-          addRef({ ...referrerMatch, isMyReferral: true });
-        } else {
-          addRef({
-            uid: `referrer_${myReferredByCode}`,
-            displayName: myReferredByCode,
-            username: myReferredByCode,
-            isMyReferral: true,
-          });
+        if (referrerMatch && (referrerMatch.uid || referrerMatch.id)) {
+          resolvedReferrer = toUiRef(referrerMatch);
         }
       }
+      setReferredByUser(resolvedReferrer);
 
       setReferrals(Array.from(mergedByUid.values()));
 
@@ -806,6 +806,46 @@ export default function InviteFriendsScreen({ navigation }) {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Person Who Referred You (does not count as your referral) */}
+        {referredByUser ? (
+          <View style={[styles.referralsListCard, { marginBottom: 14 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <Text style={styles.myReferralsTitle}>Person Who Referred You</Text>
+              <Text style={{ color: '#94A3B8', fontSize: 11, fontWeight: '700' }}>Not counted as referral</Text>
+            </View>
+            <View style={styles.referralMemberCard}>
+              <View style={styles.memberAvatarWrap}>
+                <Image
+                  source={{
+                    uri:
+                      referredByUser.avatar ||
+                      'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150',
+                  }}
+                  style={styles.memberAvatarImg}
+                />
+                <View
+                  style={[
+                    styles.statusDotOverlay,
+                    { backgroundColor: referredByUser.isActiveToday ? '#10B981' : '#64748B' },
+                  ]}
+                />
+              </View>
+              <View style={{ flex: 1, marginLeft: 8 }}>
+                <Text style={styles.memberName}>{referredByUser.name || referredByUser.username || 'Player'}</Text>
+                <Text style={styles.memberHandle}>{referredByUser.handle || `@${referredByUser.username || 'player'}`}</Text>
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setActivePingModal(referredByUser)}
+                style={styles.pingActionBtn}
+              >
+                <Send size={13} color="#FFFFFF" />
+                <Text style={styles.pingActionBtnText}>Ping</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : null}
 
         {/* My Referrals Member List */}
         <View style={styles.referralsListCard}>
