@@ -925,9 +925,10 @@ export const AuthProvider = ({ children }) => {
       return updated;
     });
 
-    // 2. Sync changes to backend in the background if connected, without blocking the UI
+    // 2. Sync changes to backend so updates (including username) persist in PostgreSQL
     const backendPayload = {
       ...(updates.fullName ? { fullName: updates.fullName } : {}),
+      ...(updates.username ? { username: String(updates.username).trim().toLowerCase() } : {}),
       ...(displayName ? { displayName } : {}),
       ...(updates.avatar ? { avatarUrl: updates.avatar } : {}),
       ...(updates.bio !== undefined ? { bio: updates.bio } : {}),
@@ -961,11 +962,16 @@ export const AuthProvider = ({ children }) => {
     };
 
     if (Object.keys(backendPayload).length > 0 && backendReady && authApi?.updateProfile) {
-      authApi.updateProfile(backendPayload).catch((err) => {
+      try {
+        await authApi.updateProfile(backendPayload);
+      } catch (err) {
+        if (err?.statusCode === 409 || /already exists|already taken/i.test(err?.message || '')) {
+          throw err;
+        }
         if (!err?.message?.includes('No fields to update') && !err?.message?.includes('timed out')) {
           console.log('Backend profile update notice:', err?.message || err);
         }
-      });
+      }
     }
 
     return updated;
