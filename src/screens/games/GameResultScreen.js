@@ -43,6 +43,8 @@ import {
 } from '../../utils/recordGameStreak';
 import { checkAndTriggerVp5Notification } from '../../utils/vpNotification';
 import StreakRewardModal from '../../components/StreakRewardModal';
+import AdBanner from '../../components/AdBanner';
+import { preloadAfterGameInterstitial, showAfterGameInterstitial } from '../../services/admob';
 
 export default function GameResultScreen({ route, navigation }) {
   const { theme, isDark } = useTheme();
@@ -93,6 +95,7 @@ export default function GameResultScreen({ route, navigation }) {
 
     if (recordedRef.current) return;
     recordedRef.current = true;
+    preloadAfterGameInterstitial().catch(() => { });
 
     // Immediately record match outcome to PostgreSQL so the leaderboard updates without delay
     const outcome = isWinner ? 'win' : (isDraw ? 'draw' : 'loss');
@@ -242,6 +245,9 @@ export default function GameResultScreen({ route, navigation }) {
         }
         await recordPromise;
         await refreshProfile().catch(() => { });
+        if (['whot', 'ludo', 'ayo', 'draughts'].includes(statsKey)) {
+          await showAfterGameInterstitial().catch(() => { });
+        }
       } catch (err) {
         console.log('Notice updating result stats:', err?.message || err);
       }
@@ -889,6 +895,7 @@ export default function GameResultScreen({ route, navigation }) {
         }
         rewardVp={dailyStreakModalMilestone?.incrementalVp ?? 3.5}
       />
+      <AdBanner />
     </View>
   );
 }

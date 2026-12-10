@@ -8,6 +8,7 @@ import { useAuth } from '../../context/AuthContext';
 import { leaderboard as leaderboardApi } from '../../services/api';
 import { setActiveMatch, clearActiveMatch } from '../../utils/activeMatch';
 import CoinTossModal from '../../components/CoinTossModal';
+import AdBanner from '../../components/AdBanner';
 
 export default function DraughtsGameScreen({ route, navigation }) {
   const { roomId, aiDifficulty = 'auto', playerColor = 'white' } = route.params || {};
@@ -219,6 +220,7 @@ export default function DraughtsGameScreen({ route, navigation }) {
           </Text>
         </View>
       )}
+      <AdBanner />
     </View>
   );
 }

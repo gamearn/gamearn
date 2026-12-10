@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import { View, TouchableOpacity, StyleSheet, Text, ActivityIndicator } from 'react-native';
 import { ArrowLeft } from 'lucide-react-native';
 import { WhotScreen } from '../../games/whot/WhotScreen';
+import AdBanner from '../../components/AdBanner';
 import { useServerGame } from '../../games/useServerGame';
 import { useAuth } from '../../context/AuthContext';
 import { practiceSnapshotToEngine, socketStateToEngine } from '../../games/whot/serverAdapter';
@@ -237,6 +238,7 @@ export default function WhotGameScreen({ route, navigation }) {
           <Text style={styles.bannerText}>{session.error}</Text>
         </View>
       )}
+      <AdBanner />
     </View>
   );
 }

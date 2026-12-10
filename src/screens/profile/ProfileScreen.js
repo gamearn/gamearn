@@ -10,6 +10,7 @@ import { referral, leaderboard } from '../../services/api';
 import { fetchAllPlatformPlayers } from '../../utils/platformPlayers';
 import { formatGP } from '../../utils/gamePower';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import NativeAdCard from '../../components/NativeAdCard';
 
 export default function ProfileScreen({ navigation }) {
   const { userProfile, updateProfileData, refreshProfile } = useAuth();
@@ -540,6 +541,8 @@ export default function ProfileScreen({ navigation }) {
             </View>
           </LinearGradient>
         </TouchableOpacity>
+
+        <NativeAdCard style={{ marginTop: 2, marginBottom: 14 }} />
 
         {/* Search Friends Input */}
         <View style={[styles.searchBarWrap, { backgroundColor: theme.inputBg, borderColor: theme.inputBorder }]}>

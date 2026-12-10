@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, StyleSheet, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { ArrowLeft } from 'lucide-react-native';
 import LudoScreen from '../../games/ludo/LudoScreen';
+import AdBanner from '../../components/AdBanner';
 import { useServerGame } from '../../games/useServerGame';
 import { useAuth } from '../../context/AuthContext';
 import { ludoViewModel, diceValueForMove, START_RING, SAFE_RING } from '../../games/ludo/serverAdapter';
@@ -550,30 +551,33 @@ export default function LudoGameScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      {viewModel ? (
-        <LudoScreen
-          viewModel={viewModel}
-          isRemote
-          userProfile={userProfile}
-          status={multiplayer ? session.status : (activeSnapshot?.status || 'playing')}
-          secondsRemaining={multiplayer ? session.secondsRemaining : null}
-          error={multiplayer ? session.error : ''}
-          canMove={canAct}
-          pending={multiplayer ? session.pending : false}
-          paused={showCoinToss}
-          onRoll={handleRoll}
-          onMove={handleMove}
-          onBack={handleBack}
-        />
-      ) : null}
+      <View style={{ flex: 1 }}>
+        {viewModel ? (
+          <LudoScreen
+            viewModel={viewModel}
+            isRemote
+            userProfile={userProfile}
+            status={multiplayer ? session.status : (activeSnapshot?.status || 'playing')}
+            secondsRemaining={multiplayer ? session.secondsRemaining : null}
+            error={multiplayer ? session.error : ''}
+            canMove={canAct}
+            pending={multiplayer ? session.pending : false}
+            paused={showCoinToss}
+            onRoll={handleRoll}
+            onMove={handleMove}
+            onBack={handleBack}
+          />
+        ) : null}
 
-      <CoinTossModal
-        visible={showCoinToss}
-        players={ludoPlayers}
-        gameName="Lúùdò Game"
-        initialWinnerIndex={activeSnapshot?.coinToss?.winnerIndex}
-        onComplete={handleCoinTossComplete}
-      />
+        <CoinTossModal
+          visible={showCoinToss}
+          players={ludoPlayers}
+          gameName="Lúùdò Game"
+          initialWinnerIndex={activeSnapshot?.coinToss?.winnerIndex}
+          onComplete={handleCoinTossComplete}
+        />
+      </View>
+      <AdBanner />
     </View>
   );
 }

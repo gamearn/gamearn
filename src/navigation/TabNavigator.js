@@ -1,10 +1,12 @@
 import React from 'react';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { View } from 'react-native';
+import { createBottomTabNavigator, BottomTabBar } from '@react-navigation/bottom-tabs';
 import { Home, Trophy, /* Wallet, */ User } from 'lucide-react-native';
 import HomeScreen from '../screens/home/HomeScreen';
 import TourScreen from '../screens/tour/TourScreen';
 // import WalletScreen from '../screens/wallet/WalletScreen';
 import ProfileScreen from '../screens/profile/ProfileScreen';
+import AdBanner from '../components/AdBanner';
 import { useTheme } from '../context/ThemeContext';
 
 const Tab = createBottomTabNavigator();
@@ -14,6 +16,16 @@ export default function TabNavigator() {
 
   return (
     <Tab.Navigator
+      tabBar={(props) => {
+        const activeRoute = props.state?.routes?.[props.state.index]?.name;
+        const showBottomBanner = activeRoute !== 'HomeTab';
+        return (
+          <View style={{ backgroundColor: theme.bg }}>
+            <BottomTabBar {...props} />
+            {showBottomBanner ? <AdBanner /> : null}
+          </View>
+        );
+      }}
       screenOptions={{
         headerShown: false,
         tabBarStyle: {
@@ -22,10 +34,8 @@ export default function TabNavigator() {
           height: 66,
           paddingBottom: 8,
           paddingTop: 8,
-          position: 'absolute',
-          bottom: 22,
-          left: 16,
-          right: 16,
+          marginHorizontal: 16,
+          marginBottom: 8,
           borderRadius: 24,
           elevation: 12,
           shadowColor: '#000',

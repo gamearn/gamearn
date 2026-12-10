@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Clipboard from 'expo-clipboard';
+import AdBanner from '../../components/AdBanner';
+import NativeAdCard from '../../components/NativeAdCard';
 import {
   ArrowLeft,
   Copy,
@@ -605,6 +607,8 @@ export default function InviteFriendsScreen({ navigation }) {
           </View>
         </LinearGradient>
 
+        <NativeAdCard style={{ marginVertical: 12 }} />
+
         {/* Your Referral Code Card */}
         <View style={styles.referralCodeBoxCard}>
           <Text style={styles.boxLabel}>Your Referral Code</Text>
@@ -1065,6 +1069,8 @@ export default function InviteFriendsScreen({ navigation }) {
           </View>
         </View>
       </Modal>
+
+      <AdBanner />
 
       {/* Help Modal */}
       <Modal visible={showHelpModal} transparent animationType="fade" onRequestClose={() => setShowHelpModal(false)}>

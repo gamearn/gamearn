@@ -5,6 +5,9 @@ import ActiveMatchBanner from '../../components/ActiveMatchBanner';
 import BrandLogo from '../../components/BrandLogo';
 import GAButton from '../../components/GAButton';
 import GACard from '../../components/GACard';
+import AdBanner from '../../components/AdBanner';
+import NativeAdCard from '../../components/NativeAdCard';
+import { preloadAfterGameInterstitial } from '../../services/admob';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { matchmaking } from '../../services/api';
@@ -91,7 +94,10 @@ export default function GameLobbyScreen({ route, navigation }) {
     sockRef.current = null;
   };
 
-  useEffect(() => () => { leaveQueue(); cleanup(); }, []);
+  useEffect(() => {
+    preloadAfterGameInterstitial().catch(() => { });
+    return () => { leaveQueue(); cleanup(); };
+  }, []);
 
   const navigateToMatch = (p) => {
     sockRef.current?.disconnect();
@@ -361,6 +367,8 @@ export default function GameLobbyScreen({ route, navigation }) {
           Acquired Value Points: {valuePointsFromNaira(balanceNaira).toLocaleString()} VP
         </Text>
       </View>
+
+      <NativeAdCard style={{ marginTop: 0, marginBottom: 14 }} />
 
       {/* INLINE CUSTOM SETUP CARD SECTION */}
       <View style={styles.inlineSetupCard}>
@@ -855,6 +863,7 @@ export default function GameLobbyScreen({ route, navigation }) {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      <AdBanner style={{ marginTop: 14 }} />
     </ScrollView>
   );
 }

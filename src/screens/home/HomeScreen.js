@@ -38,6 +38,8 @@ import {
 } from '../../utils/recordGameStreak';
 import StreakRewardModal from '../../components/StreakRewardModal';
 import { fetchAllPlatformPlayers, clearLegacyDeviceCache } from '../../utils/platformPlayers';
+import AdBanner from '../../components/AdBanner';
+import NativeAdCard from '../../components/NativeAdCard';
 import { checkAndTriggerVp5Notification } from '../../utils/vpNotification';
 import { resolveAvatarSource } from '../../utils/avatarPresets';
 import { TELEGRAM_COMMUNITY_LINK, WHATSAPP_COMMUNITY_LINK } from '../../config/appConfig';
@@ -1623,6 +1625,7 @@ export default function HomeScreen({ navigation }) {
           </View>
           <GradientButton title="Play Now" onPress={() => open('games')} style={{ width: 155 * scale }} compact scale={scale} />
         </View>
+        <NativeAdCard style={{ marginTop: 10 * scale, marginBottom: 4 * scale }} />
         <View style={[s.sectionRow, { marginTop: 12 * scale, marginBottom: 6 * scale }]}>
           {txt('Games', 20, s.bold)}
           <Tap label="See all games" onPress={() => open('games')} style={s.inline}>
@@ -1637,6 +1640,7 @@ export default function HomeScreen({ navigation }) {
         </View>
         <LeaderboardWinners />
         <Leaderboard />
+        <AdBanner style={{ marginTop: 12 * scale }} />
       </>
     );
   }

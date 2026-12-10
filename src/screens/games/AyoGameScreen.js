@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useOnlineMatch } from '../../games/useOnlineMatch';
 import { setActiveMatch, clearActiveMatch } from '../../utils/activeMatch';
 import CoinTossModal from '../../components/CoinTossModal';
+import AdBanner from '../../components/AdBanner';
 
 const STATUS_TEXT = {
   idle: '',
@@ -157,6 +158,7 @@ export default function AyoGameScreen({ route, navigation }) {
           <Text style={styles.overlayText}>Joining live room…</Text>
         </View>
       )}
+      <AdBanner />
     </View>
   );
 }
