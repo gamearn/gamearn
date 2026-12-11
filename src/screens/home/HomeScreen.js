@@ -810,7 +810,12 @@ export default function HomeScreen({ navigation }) {
     scroll.current?.scrollTo({ y: 0, animated: false });
   };
 
-  const txt = (value, size = 18, style) => <Text style={[s.text, { fontSize: size * scale }, style]}>{value}</Text>;
+  const fontScale = Platform.OS === 'android' ? 0.9 : 1;
+  const txt = (value, size = 18, style) => (
+    <Text maxFontSizeMultiplier={1.08} style={[s.text, { fontSize: size * scale * fontScale }, style]}>
+      {value}
+    </Text>
+  );
   const icon = (iconName, size = 24, color = CYAN) => <Ionicons name={iconName} size={size * scale} color={color} />;
   const rows = useMemo(
     () => leaderboard(dbLeaderboardRows, userProfile, period),
@@ -1484,8 +1489,8 @@ export default function HomeScreen({ navigation }) {
   function Leaderboard() {
     return (
       <View style={{ marginTop: 15 * scale }}>
-        <View style={s.sectionRow}>
-          {txt('Global Leaderboard', 20, s.bold)}
+        <View style={[s.sectionRow, { gap: 8 * scale }]}>
+          {txt('Global Leaderboard', 17, s.bold)}
           <View style={s.filters}>
             {['Daily', 'Weekly', 'Monthly', 'Yearly'].map((p) => (
               <Tap key={p} label={`${p} leaderboard`} role="tab" selected={period === p} onPress={() => setPeriod(p)} style={[s.filter, period === p && s.activeFilter]}>
@@ -1575,29 +1580,29 @@ export default function HomeScreen({ navigation }) {
     return (
       <>
         <View style={s.welcomeRow}>
-          <View style={{ flex: 1 }}>
-            {txt('Welcome,', 32, s.bold)}
+          <View style={{ flex: 1, paddingRight: 8 * scale }}>
+            {txt('Welcome,', 26, s.bold)}
             <View style={s.inline}>
-              {txt(displayName, 22, [s.bold, s.cyan, { maxWidth: 220 * scale }])}
-              {txt(' \uD83D\uDC4B', 22)}
+              {txt(displayName, 19, [s.bold, s.cyan, { maxWidth: 200 * scale }])}
+              {txt(' \uD83D\uDC4B', 19)}
             </View>
-            {txt('Play. Earn. Belong.', 16, s.muted)}
+            {txt('Play. Earn. Belong.', 13, s.muted)}
           </View>
           <Tap label="More games, bigger rewards" onPress={() => open('rewards')} style={s.promoWrap}>
             <LinearGradient colors={['#652d05', '#06152c', '#450098']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.promo}>
-              <Art name="crown" width={57 * scale} height={56 * scale} />
-              {txt('More Games\nBigger Rewards', 16, [s.bold, { flex: 1, marginLeft: 10 * scale }])}
-              {icon('chevron-forward', 25, '#c7b8ff')}
+              <Art name="crown" width={48 * scale} height={47 * scale} />
+              {txt('More Games\nBigger Rewards', 13, [s.bold, { flex: 1, marginLeft: 8 * scale }])}
+              {icon('chevron-forward', 20, '#c7b8ff')}
             </LinearGradient>
           </Tap>
         </View>
         <View style={s.stats}>
           <WalletCard />
           <View style={[s.card, s.streakSummary]}>
-            <Art name="flame" width={47 * scale} height={62 * scale} />
+            <Art name="flame" width={40 * scale} height={54 * scale} />
             <View style={{ flex: 1, marginLeft: 6 * scale }}>
               <View style={s.inline}>
-                {txt(streakInfo.dayText, 21, [s.bold, { color: '#FFFFFF' }])}
+                {txt(streakInfo.dayText, 18, [s.bold, { color: '#FFFFFF' }])}
                 <View
                   style={[
                     s.activeBadge,
@@ -1608,29 +1613,29 @@ export default function HomeScreen({ navigation }) {
                     },
                   ]}
                 >
-                  {txt(streakInfo.statusText, 12, { color: '#FFFFFF', fontWeight: '800' })}
-                  {icon(streakInfo.isActive ? 'checkmark-circle' : 'alert-circle', 13, '#FFFFFF')}
+                  {txt(streakInfo.statusText, 11, { color: '#FFFFFF', fontWeight: '800' })}
+                  {icon(streakInfo.isActive ? 'checkmark-circle' : 'alert-circle', 12, '#FFFFFF')}
                 </View>
               </View>
-              {txt('Daily Streak', 14, s.muted)}
+              {txt('Daily Streak', 12, s.muted)}
             </View>
           </View>
         </View>
         <Streak />
         <View style={s.playStrip}>
-          {icon('information-circle', 29)}
-          <View style={{ flex: 1, marginLeft: 9 * scale }}>
-            {txt('Play a game today to keep your streak!', 13, s.medium)}
-            {txt('Streak only counts if you visit and play a game successfully.', 11, [s.muted, { marginTop: 4 * scale }])}
+          {icon('information-circle', 26)}
+          <View style={{ flex: 1, marginLeft: 8 * scale, marginRight: 6 * scale }}>
+            {txt('Play a game today to keep your streak!', 12, s.medium)}
+            {txt('Streak only counts if you visit and play a game successfully.', 10, [s.muted, { marginTop: 3 * scale }])}
           </View>
-          <GradientButton title="Play Now" onPress={() => open('games')} style={{ width: 155 * scale }} compact scale={scale} />
+          <GradientButton title="Play Now" onPress={() => open('games')} style={{ width: 132 * scale }} compact scale={scale} />
         </View>
         <NativeAdCard style={{ marginTop: 10 * scale, marginBottom: 4 * scale }} />
         <View style={[s.sectionRow, { marginTop: 12 * scale, marginBottom: 6 * scale }]}>
-          {txt('Games', 20, s.bold)}
+          {txt('Games', 18, s.bold)}
           <Tap label="See all games" onPress={() => open('games')} style={s.inline}>
-            {txt('See All', 14, s.cyan)}
-            {icon('chevron-forward', 17)}
+            {txt('See All', 13, s.cyan)}
+            {icon('chevron-forward', 16)}
           </Tap>
         </View>
         <View style={s.gameGrid}>
@@ -2281,25 +2286,25 @@ export default function HomeScreen({ navigation }) {
 
 function makeStyles(k, theme, isDark) {
   const base = {
-    content: { width: '100%', maxWidth: 650, alignSelf: 'center', paddingHorizontal: 30 },
-    text: { color: theme ? theme.textPrimary : '#f7f7ff', fontSize: 18 },
+    content: { width: '100%', maxWidth: 650, alignSelf: 'center', paddingHorizontal: 20 },
+    text: { color: theme ? theme.textPrimary : '#f7f7ff', fontSize: 16 },
     bold: { fontWeight: '700' },
     medium: { fontWeight: '500' },
     cyan: { color: theme ? theme.primary : CYAN },
     muted: { color: theme ? theme.textSecondary : '#c4c7dd' },
-    inline: { flexDirection: 'row', alignItems: 'center' },
-    header: { flexDirection: 'row', alignItems: 'center', height: 70, marginBottom: 8, gap: 22 },
+    inline: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+    header: { flexDirection: 'row', alignItems: 'center', minHeight: 64, marginBottom: 8, gap: 14 },
     member: { flexDirection: 'row', alignItems: 'center', flex: 1 },
-    avatarRing: { width: 66, height: 66, borderRadius: 33, alignItems: 'center', justifyContent: 'center', shadowColor: CYAN, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
-    avatar: { borderRadius: 30 },
+    avatarRing: { width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', shadowColor: CYAN, shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 0 } },
+    avatar: { borderRadius: 26 },
     avatarFallback: { backgroundColor: '#14304a', alignItems: 'center', justifyContent: 'center' },
-    avatarInitial: { color: '#fff', fontSize: 24, fontWeight: '800' },
-    roundIcon: { width: 56, height: 56, borderRadius: 28, backgroundColor: isDark ? '#002138' : 'rgba(0, 0, 0, 0.06)', alignItems: 'center', justifyContent: 'center' },
-    unread: { position: 'absolute', right: 13, top: 10, width: 11, height: 11, borderRadius: 6, backgroundColor: '#ff1532' },
-    dot: { width: 10, height: 10, borderRadius: 5, marginRight: 6, backgroundColor: GREEN },
-    welcomeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
-    promoWrap: { width: 241, borderRadius: 17, borderColor: isDark ? '#83581f' : 'rgba(0, 0, 0, 0.1)', borderWidth: 1, overflow: 'hidden' },
-    promo: { flexDirection: 'row', alignItems: 'center', height: 78, paddingHorizontal: 10 },
+    avatarInitial: { color: '#fff', fontSize: 22, fontWeight: '800' },
+    roundIcon: { width: 50, height: 50, borderRadius: 25, backgroundColor: isDark ? '#002138' : 'rgba(0, 0, 0, 0.06)', alignItems: 'center', justifyContent: 'center' },
+    unread: { position: 'absolute', right: 11, top: 9, width: 10, height: 10, borderRadius: 5, backgroundColor: '#ff1532' },
+    dot: { width: 9, height: 9, borderRadius: 5, marginRight: 6, backgroundColor: GREEN },
+    welcomeRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 14, gap: 10 },
+    promoWrap: { width: 215, borderRadius: 16, borderColor: isDark ? '#83581f' : 'rgba(0, 0, 0, 0.1)', borderWidth: 1, overflow: 'hidden' },
+    promo: { flexDirection: 'row', alignItems: 'center', minHeight: 72, paddingVertical: 8, paddingHorizontal: 10 },
     stats: { flexDirection: 'row', alignItems: 'stretch', gap: 11, marginBottom: 15 },
     card: { flex: 1, minHeight: 85, borderWidth: 1, borderColor: isDark ? '#086d96' : 'rgba(0, 0, 0, 0.08)', borderRadius: 12, flexDirection: 'row', alignItems: 'center' },
     wallet: { paddingHorizontal: 10, paddingVertical: 6 },
@@ -2324,7 +2329,7 @@ function makeStyles(k, theme, isDark) {
     gold: { backgroundColor: '#a86a00', borderColor: '#ffe537', shadowColor: '#ffb500', shadowRadius: 7, shadowOpacity: 0.85, shadowOffset: { width: 0, height: 0 } },
     reward: { width: 79, height: 68, borderRadius: 9, borderWidth: 1, borderColor: isDark ? '#946d39' : 'rgba(0,0,0,0.1)', alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 3, backgroundColor: isDark ? '#07162b' : '#F1F5F9', marginTop: 5, overflow: 'visible' },
     gift: { position: 'absolute', top: -22 },
-    playStrip: { marginTop: 9, marginBottom: 9, height: 64, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', borderRadius: 10, backgroundColor: isDark ? '#09152f' : 'rgba(0, 180, 216, 0.12)' },
+    playStrip: { marginTop: 9, marginBottom: 9, minHeight: 62, paddingVertical: 8, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', borderRadius: 10, backgroundColor: isDark ? '#09152f' : 'rgba(0, 180, 216, 0.12)' },
     tournament: { height: 187, borderRadius: 13, borderWidth: 1, borderColor: isDark ? '#ac7427' : 'rgba(0, 0, 0, 0.1)', overflow: 'hidden', paddingHorizontal: 21, paddingVertical: 9 },
     trophyArt: { position: 'absolute', right: 0, top: 0 },
     badges: { flexDirection: 'row', alignItems: 'center', gap: 7, marginBottom: 7 },
@@ -2336,14 +2341,14 @@ function makeStyles(k, theme, isDark) {
     gameGrid: { flexDirection: 'row', gap: 12, justifyContent: 'space-between' },
     gameCard: { flex: 1, height: 130, borderRadius: 10, borderWidth: 1, borderColor: isDark ? '#095674' : 'rgba(0, 0, 0, 0.08)', overflow: 'hidden', backgroundColor: isDark ? '#021626' : '#FFFFFF' },
     gameText: { paddingHorizontal: 9, paddingTop: 4, gap: 4 },
-    filters: { width: 282, height: 29, flexDirection: 'row', borderRadius: 12, backgroundColor: isDark ? '#05152c' : '#E2E8F0', borderWidth: 1, borderColor: isDark ? '#132842' : '#CBD5E1', overflow: 'hidden' },
+    filters: { width: 252, height: 29, flexDirection: 'row', borderRadius: 12, backgroundColor: isDark ? '#05152c' : '#E2E8F0', borderWidth: 1, borderColor: isDark ? '#132842' : '#CBD5E1', overflow: 'hidden' },
     filter: { flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: 11 },
     activeFilter: { backgroundColor: theme ? theme.primary : '#00bdf3' },
-    leaderRow: { height: 41, marginTop: 4, borderRadius: 10, borderWidth: 1, borderColor: isDark ? '#1b2b40' : 'rgba(0,0,0,0.06)', backgroundColor: isDark ? '#031626' : '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
+    leaderRow: { minHeight: 44, paddingVertical: 6, marginTop: 5, borderRadius: 10, borderWidth: 1, borderColor: isDark ? '#1b2b40' : 'rgba(0,0,0,0.06)', backgroundColor: isDark ? '#031626' : '#FFFFFF', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12 },
     firstRow: { borderColor: '#b49125', backgroundColor: isDark ? '#161a1b' : '#FEF3C7' },
-    rank: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: '#2d3c53', alignItems: 'center', justifyContent: 'center', marginRight: 18 },
+    rank: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, borderColor: '#2d3c53', alignItems: 'center', justifyContent: 'center', marginRight: 12 },
     medalRibbon: { position: 'absolute', width: 14, height: 7, top: -6, borderLeftWidth: 3, borderRightWidth: 3, borderColor: '#a0a9ae', transform: [{ rotate: '15deg' }] },
-    smallAvatar: { borderRadius: 16, marginRight: 21 },
+    smallAvatar: { borderRadius: 16, marginRight: 12 },
     bottomBar: { width: '100%', maxWidth: 650, alignSelf: 'center', flexDirection: 'row', borderTopWidth: 1, borderColor: '#16334a', borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 14, backgroundColor: '#00111d' },
     navItem: { flex: 1, alignItems: 'center', paddingBottom: 12, minHeight: 68 },
     navGlow: { textShadowColor: '#008cff', textShadowRadius: 15, textShadowOffset: { width: 0, height: 0 } },
