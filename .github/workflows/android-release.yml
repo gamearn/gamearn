@@ -93,15 +93,32 @@ jobs:
             android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 30
+      - name: Setup Ruby for Play upload
+        if: inputs.upload_play_store == true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
       - name: Upload AAB to Google Play
         if: inputs.upload_play_store == true
-        uses: r0adkll/upload-google-play@v1
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.gamearn
-          releaseFiles: android/app/build/outputs/bundle/release/*.aab
-          track: ${{ inputs.play_track || 'internal' }}
-          status: completed
+        env:
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_TRACK: ${{ inputs.play_track || 'internal' }}
+        run: |
+          if [ -z "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" ]; then
+            echo "ERROR: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON secret is missing in GitHub repository secrets." >&2
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-service-account.json"
+          AAB_PATH=$(ls android/app/build/outputs/bundle/release/*.aab | head -n 1)
+          bundle exec fastlane supply \
+            --aab "$AAB_PATH" \
+            --package_name com.gamearn \
+            --track "$PLAY_TRACK" \
+            --json_key "$RUNNER_TEMP/play-service-account.json" \
+            --skip_upload_metadata true \
+            --skip_upload_images true \
+            --skip_upload_screenshots true
       - name: Remove signing material
         if: always()
-        run: rm -f "$RUNNER_TEMP/gamearn-release.jks"
+        run: rm -f "$RUNNER_TEMP/gamearn-release.jks" "$RUNNER_TEMP/play-service-account.json"
