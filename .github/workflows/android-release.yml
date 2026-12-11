@@ -5,6 +5,12 @@ on:
       build_number:
         required: true
         type: string
+      upload_play_store:
+        type: boolean
+        default: false
+      play_track:
+        type: string
+        default: internal
 permissions:
   contents: read
 jobs:
@@ -87,6 +93,15 @@ jobs:
             android/app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 30
+      - name: Upload AAB to Google Play
+        if: inputs.upload_play_store == true
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.gamearn
+          releaseFiles: android/app/build/outputs/bundle/release/*.aab
+          track: ${{ inputs.play_track || 'internal' }}
+          status: completed
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/gamearn-release.jks"

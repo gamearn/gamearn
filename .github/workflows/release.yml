@@ -20,6 +20,15 @@ on:
         description: Upload the finished IPA to App Store Connect/TestFlight
         type: boolean
         default: false
+      upload_play_store:
+        description: Upload the finished AAB to Google Play Console
+        type: boolean
+        default: false
+      play_track:
+        description: Google Play release track (internal, alpha, beta, production)
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
 permissions:
   contents: read
 concurrency:
@@ -46,6 +55,8 @@ jobs:
     uses: ./.github/workflows/android-release.yml
     with:
       build_number: ${{ needs.prepare.outputs.build_number }}
+      upload_play_store: ${{ inputs.upload_play_store == true }}
+      play_track: ${{ inputs.play_track || 'internal' }}
     secrets: inherit
   android-debug:
     needs: prepare
