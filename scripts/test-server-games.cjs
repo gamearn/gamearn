@@ -669,3 +669,26 @@ test('DraughtsGameScreen configures remoteMode for practice against Oba', () => 
   assert.ok(code.includes('navigateResultRef.current'));
 });
 
+test('LudoGameScreen practice is server-backed with no local bot or dice', () => {
+  const code = fs.readFileSync(path.join(root, 'src', 'screens', 'games', 'LudoGameScreen.js'), 'utf8');
+  // Practice must call the server session exactly like live rooms do.
+  assert.ok(code.includes("gameType: 'ludo'"));
+  assert.ok(code.includes('uid: multiplayer ? uid : null'));
+  assert.ok(code.includes('session.move({ action: \'roll_dice\' })'));
+  // No client-side game engine may remain reachable from this screen.
+  assert.ok(!code.includes('setLocalState'));
+  assert.ok(!code.includes('applyMoveToSnapshot'));
+  assert.ok(!code.includes('Math.random() * 6'));
+  assert.ok(!code.includes('createInitialLocalSnapshot'));
+  // Errors surface with retry instead of falling back to a local board.
+  assert.ok(code.includes('session.restart'));
+  assert.ok(code.includes('Could not reach the game server.'));
+});
+
+test('useServerGame resolves the practice seat uid for canMove gating', () => {
+  const code = fs.readFileSync(path.join(root, 'src', 'games', 'useServerGame.js'), 'utf8');
+  assert.ok(code.includes('const resolvedUid = (() => {'));
+  assert.ok(code.includes('snap.humanPlayerIndices'));
+  assert.ok(code.includes('model.snapshot?.currentPlayerUid === resolvedUid'));
+});
+
