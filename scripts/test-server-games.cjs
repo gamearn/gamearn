@@ -679,6 +679,8 @@ test('useServerGame permits anonymous practice but blocks anonymous live rooms',
   // server-side with practice_anon and must start without sign-in.
   assert.ok(code.includes("if (!uid && roomId) { setError('Sign in to play.'); setStatus('error'); return; }"));
   assert.ok(!code.includes("if (!uid) { setError('Sign in to play.')"));
+  // canMove must compare against the server-seated practice uid, not null.
+  assert.ok(code.includes('model.snapshot?.currentPlayerUid === resolvedUid'));
 });
 
 test('CheckersScreen remote mode offers server-declared moves first', () => {
