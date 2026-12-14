@@ -82,6 +82,12 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const uiScale = Math.min(1.08, Math.max(0.84, screenWidth / 390));
 
   const sockRef = useRef(null);
+  // Track accepted room ids seen across loads. A challenge that transitions
+  // open -> accepted while this hub is mounted auto-joins the creator into
+  // the room (same as the socket match_found path), so a missed socket event
+  // or stale personal-socket mapping no longer forces a manual reload + tap.
+  const seenAcceptedRoomsRef = useRef(null);
+  const joinedRoomsRef = useRef(new Set());
 
   // Normalize the many shapes a list endpoint can return after apiClient has
   // already unwrapped the { success, data } envelope.
@@ -104,6 +110,34 @@ export default function ChallengeHubScreen({ route, navigation }) {
     if (mineOk) {
       const mine = normalizeList(mineRes.value);
       setMineList(lockedGameType ? mine.filter((c) => c.gameType === lockedGameType) : mine);
+      // Auto-join detection: compare against the previous load's accepted set.
+      // First load only seeds the set (already-waiting matches keep their
+      // manual Join Match button); later transitions join immediately.
+      const acceptedNow = mine.filter(
+        (c) => c.status === 'accepted' && c.roomId && !['ended', 'completed', 'finished'].includes(String(c.status).toLowerCase()),
+      );
+      if (seenAcceptedRoomsRef.current == null) {
+        seenAcceptedRoomsRef.current = new Set(acceptedNow.map((c) => c.roomId));
+      } else {
+        const fresh = acceptedNow.find(
+          (c) => !seenAcceptedRoomsRef.current.has(c.roomId) && !joinedRoomsRef.current.has(c.roomId),
+        );
+        seenAcceptedRoomsRef.current = new Set(acceptedNow.map((c) => c.roomId));
+        if (fresh) {
+          joinedRoomsRef.current.add(fresh.roomId);
+          sockRef.current?.disconnect();
+          sockRef.current = null;
+          joinRoom({
+            gameType: fresh.gameType,
+            roomId: fresh.roomId,
+            entryFee: 0,
+            prizePool: 0,
+            opponent: { displayName: fresh.acceptedDisplayName || fresh.creatorDisplayName || 'Your opponent' },
+            options: fresh.options,
+          });
+          return;
+        }
+      }
     }
 
     if (!openOk || !mineOk) {
