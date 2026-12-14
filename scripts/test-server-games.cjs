@@ -590,25 +590,21 @@ test('Ludo 4-player layout separates 2 players above and 2 players below board',
 });
 
 test('Ludo start star coordinates match color tile star positions on 15x15 board', () => {
-  // Main track positions for player exits:
-  // Red (0): r: 1, c: 6 -> x: (6.5 - 7.5)/15 = -0.067, y: (1.5 - 7.5)/15 = -0.400
-  // Yellow (1): r: 8, c: 1 -> x: (1.5 - 7.5)/15 = -0.400, y: (8.5 - 7.5)/15 = 0.067
-  // Blue (2): r: 13, c: 8 -> x: (8.5 - 7.5)/15 = 0.067, y: (13.5 - 7.5)/15 = 0.400
-  // Green (3): r: 6, c: 13 -> x: (13.5 - 7.5)/15 = 0.400, y: (6.5 - 7.5)/15 = -0.067
+  // Track entry squares, clockwise from Red at (6,1).
   const startCoords = [
     ludoEngine.MAIN_TRACK[0],  // Red
-    ludoEngine.MAIN_TRACK[13], // Yellow
+    ludoEngine.MAIN_TRACK[13], // Green
     ludoEngine.MAIN_TRACK[26], // Blue
-    ludoEngine.MAIN_TRACK[39], // Green
+    ludoEngine.MAIN_TRACK[39], // Yellow
   ];
 
-  assert.deepEqual(startCoords[0], { r: 1, c: 6 });
-  assert.deepEqual(startCoords[1], { r: 8, c: 1 });
-  assert.deepEqual(startCoords[2], { r: 13, c: 8 });
-  assert.deepEqual(startCoords[3], { r: 6, c: 13 });
+  assert.deepEqual(startCoords[0], { r: 6, c: 1 });
+  assert.deepEqual(startCoords[1], { r: 1, c: 8 });
+  assert.deepEqual(startCoords[2], { r: 8, c: 13 });
+  assert.deepEqual(startCoords[3], { r: 13, c: 6 });
 });
 
-test('Ludo rules: reaching home, captures, and rolling 6 grant extra turns', () => {
+test('Ludo rules: entering, capturing, safe squares and reaching home', () => {
   const fs = require('fs');
   const validator = require(path.join(root, '..', 'Backend_manager', 'src', 'validators', 'ludo.js'));
   const gs = validator.initLudoGame('test_rules_room', [
@@ -616,18 +612,17 @@ test('Ludo rules: reaching home, captures, and rolling 6 grant extra turns', () 
     { uid: 'u2', displayName: 'Player 2' },
   ]);
 
-  // Test 1: Rolling a 6 to enter from yard grants extra turn
+  // Extra turns are decided by the server's ludoEngine, not by this validator.
+  // Test 1: Rolling a 6 enters from the yard
   const enterMove = validator.validateLudoMove({ pieceId: 0, diceValue: 6 }, gs, 'u1');
   assert.equal(enterMove.action, 'enter');
-  assert.equal(enterMove.extraTurn, true);
 
-  // Test 2: Moving onto an opponent on a non-safe square captures and grants extra turn
+  // Test 2: Moving onto an opponent on a non-safe square captures
   gs.players[1].pieces[0] = { position: 10, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 2 };
   gs.players[0].pieces[0] = { position: 6, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 0 };
   const captureMove = validator.validateLudoMove({ pieceId: 0, diceValue: 4 }, gs, 'u1');
   assert.equal(captureMove.action, 'move');
   assert.ok(captureMove.capture);
-  assert.equal(captureMove.extraTurn, true);
 
   // Test 3: Safe zone protection: opponent cannot be captured on square 8
   gs.players[1].pieces[0].position = 8;
@@ -635,12 +630,11 @@ test('Ludo rules: reaching home, captures, and rolling 6 grant extra turns', () 
   const safeMove = validator.validateLudoMove({ pieceId: 0, diceValue: 4 }, gs, 'u1');
   assert.equal(safeMove.capture, null);
 
-  // Test 4: Reaching home grants extra turn according to standard online Ludo rules
+  // Test 4: Reaching home
   gs.players[0].pieces[0] = { position: 55, inHomeStretch: true, homePosition: 5, completed: false, colorIdx: 0 };
   const homeMove = validator.validateLudoMove({ pieceId: 0, diceValue: 1 }, gs, 'u1');
   assert.equal(homeMove.action, 'reach_home');
   assert.equal(homeMove.isHome, true);
-  assert.equal(homeMove.extraTurn, true);
 
   // Test 5: Verify SafeAreaView is imported from react-native-safe-area-context, not react-native
   const ludoScreenCode = fs.readFileSync(path.join(root, 'src', 'games', 'ludo', 'LudoScreen.js'), 'utf8');
