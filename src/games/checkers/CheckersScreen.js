@@ -153,13 +153,6 @@ export function CheckersScreen({
   // server board and respect the server's turn/legality.
   useEffect(() => {
     if (!isRemote || !remote) return;
-    if (lastMovedSquareRef.current) {
-      const isStale = Date.now() - (lastMovedSquareRef.current.timestamp || 0) > 2000;
-      if (!isStale && remote.turn === remote.humanSide && !remote.board[lastMovedSquareRef.current.to]) {
-        return;
-      }
-      lastMovedSquareRef.current = null;
-    }
     setBoardState(remote.board);
     setTurn(remote.turn);
     setSelected(null);
@@ -321,7 +314,7 @@ export function CheckersScreen({
   }
 
   function handleRemotePress(index) {
-    if (gameOver.isOver) return;
+    if (gameOver.isOver || !remote) return;
     setHintMove(null);
 
     // If destination is pressed for currently selected piece
@@ -368,19 +361,6 @@ export function CheckersScreen({
         setNotice('');
         setLastMoveTimestamp(Date.now());
         lastMovedSquareRef.current = { from: move.from, to: move.to, timestamp: Date.now() };
-
-        // Check if player's move finished the game (all opponent pieces captured)
-        const endResult = checkGameEnd(nextBoard, aiSide);
-        if (endResult.isOver) {
-          setGameOver(endResult);
-          if (onRemoteGameOver) {
-            onRemoteGameOver(endResult.winner);
-          } else if (onWin) {
-            onWin(endResult.winner === playerSide);
-          }
-          onRemoteMove?.(move);
-          return;
-        }
 
         // Set turn to Oba immediately so UI reflects that Oba is playing next!
         setTurn(aiSide);
