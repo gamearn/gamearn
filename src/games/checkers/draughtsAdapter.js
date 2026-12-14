@@ -30,10 +30,18 @@ export function seatToEngineSide(index) {
 
 // Build the descriptor consumed by CheckersScreen's remote mode. Returns null
 // until the server has sent an authoritative board.
-export function draughtsSnapshotToRemote(snapshot, uid) {
+//
+// `uid` is the viewer's seat uid (may be the anonymous practice uid). `practice`
+// resolves the human to seat 0 when no uid matches (server seats the human
+// first in practice rooms).
+export function draughtsSnapshotToRemote(snapshot, uid, practice = false) {
   if (!snapshot || !Array.isArray(snapshot.board)) return null;
   const players = snapshot.players || [];
-  const selfIndex = players.findIndex((p) => p.uid === uid);
+  let selfIndex = players.findIndex((p) => p.uid === uid);
+  if (selfIndex < 0 && practice) {
+    selfIndex = players.findIndex((p) => !String(p.uid || '').startsWith('bot_'));
+    if (selfIndex < 0) selfIndex = 0;
+  }
   const currentIndex = snapshot.currentPlayerIndex ?? 0;
   const finished = snapshot.status === 'completed' || !!snapshot.winner;
   const winnerIndex = snapshot.winner ? players.findIndex((p) => p.uid === snapshot.winner) : -1;
@@ -72,6 +80,9 @@ export function draughtsSnapshotToRemote(snapshot, uid) {
       ? snapshot.forcedCapture.row * 8 + snapshot.forcedCapture.col
       : null,
     coinToss: snapshot.coinToss || null,
+    // Server-declared seat colours (index 0 = black, 1 = white per the
+    // backend contract) so both clients render identical colour assignments.
+    seatColors: players.map((p) => p.color || (p.index === 0 ? 'black' : 'white')),
   };
 }
 

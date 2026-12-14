@@ -22,8 +22,10 @@ export default function DraughtsGameScreen({ route, navigation }) {
 
   const isMultiplayer = mode === 'multiplayer' && !!roomId;
   const isPractice = mode === 'practice';
-  const effectiveUid = uid || (isPractice ? 'practice_anon' : null);
-  const remoteMode = isMultiplayer || (isPractice && !!effectiveUid);
+  // Practice runs fully on the server (uid: null -> practice_anon); live rooms
+  // run under the signed-in uid. No local engine fallback either way.
+  const effectiveUid = isMultiplayer ? (uid || null) : null;
+  const remoteMode = isMultiplayer || isPractice;
 
   useEffect(() => {
     if (!isRejoin) {
@@ -38,7 +40,9 @@ export default function DraughtsGameScreen({ route, navigation }) {
   }, [isRejoin]);
 
   const chosenColor = route.params?.playerColor || playerColor || 'white';
-  const [effectiveColor, setEffectiveColor] = useState(chosenColor || 'white');
+  // The server owns seats: seat 0 (human in practice, creator in challenges) is
+  // black and moves first; seat 1 is white. The local choice never alters the
+  // authoritative seat assignment, so no client-side colour state is kept.
   const [firstPlayer, setFirstPlayer] = useState('player');
 
   const options = useMemo(
@@ -55,18 +59,36 @@ export default function DraughtsGameScreen({ route, navigation }) {
   const session = useServerGame({
     gameType: 'draughts',
     roomId: isMultiplayer ? roomId : null,
-    uid: isMultiplayer ? (roomId ? effectiveUid : null) : null,
+    uid: effectiveUid,
     options,
   });
 
   const snapshot = session.snapshot;
+  // The practice server seats the anonymous human at index 0 and the bot at 1;
+  // live rooms seat us by uid. Resolve "my seat" once and reuse it for turn,
+  // winner and opponent checks so anonymous practice still scores correctly.
+  const mySeatIndex = useMemo(() => {
+    if (!snapshot?.players) return -1;
+    if (effectiveUid != null) {
+      const idx = snapshot.players.findIndex((p) => p.uid === effectiveUid);
+      if (idx >= 0) return idx;
+    }
+    const humanIndices = snapshot.humanPlayerIndices;
+    if (isPractice && Array.isArray(humanIndices) && humanIndices.length === 1) return humanIndices[0];
+    if (isPractice) {
+      const nonBot = snapshot.players.findIndex((p) => !String(p.uid || '').startsWith('bot_'));
+      if (nonBot >= 0) return nonBot;
+    }
+    return -1;
+  }, [snapshot?.players, snapshot?.humanPlayerIndices, effectiveUid, isPractice]);
+  const mySeatUid = mySeatIndex >= 0 ? snapshot?.players?.[mySeatIndex]?.uid : null;
   const remote = useMemo(
-    () => (remoteMode ? draughtsSnapshotToRemote(snapshot, effectiveUid) : null),
-    [remoteMode, snapshot, effectiveUid],
+    () => (remoteMode ? draughtsSnapshotToRemote(snapshot, mySeatUid, isPractice) : null),
+    [remoteMode, snapshot, mySeatUid, isPractice],
   );
 
   const navigateResult = (won) => {
-    const opponent = (snapshot?.players || []).find((p) => p.uid !== effectiveUid);
+    const opponent = (snapshot?.players || []).find((p) => p.uid !== mySeatUid);
     const vsBot = isPractice || !isMultiplayer || !!opponent?.uid?.startsWith('bot_');
     const isWinner = won === true;
     const isDraw = won == null;
@@ -100,9 +122,15 @@ export default function DraughtsGameScreen({ route, navigation }) {
   useEffect(() => {
     if (snapshot?.status !== 'completed' || navigated.current) return;
     navigated.current = true;
-    const timerId = setTimeout(() => navigateResultRef.current(snapshot.winner === effectiveUid), 800);
+    const winnerUid = snapshot?.winner;
+    // Practice rooms seat the anonymous human first, so score by seat, not by
+    // the (null) client uid. Draws keep winner == null for both seats.
+    const iWon = isPractice
+      ? (winnerUid != null && winnerUid === mySeatUid)
+      : (winnerUid != null && winnerUid === effectiveUid);
+    const timerId = setTimeout(() => navigateResultRef.current(iWon ? true : winnerUid == null ? null : false), 800);
     return () => clearTimeout(timerId);
-  }, [snapshot?.status, snapshot?.winner, effectiveUid]);
+  }, [snapshot?.status, snapshot?.winner, effectiveUid, mySeatUid, isPractice]);
 
   const handleBack = () => {
     navigation.navigate('GameLobby', {
@@ -137,16 +165,21 @@ export default function DraughtsGameScreen({ route, navigation }) {
 
   const [showCoinToss, setShowCoinToss] = useState(!isRejoin);
 
-  const handleCoinTossComplete = (winnerIdx, winnerPlayer) => {
+  // Server-decided coin toss: the server seats the human at index 0 in
+  // practice; in live rooms seat 0 is the challenge creator and always moves
+  // first (backend: currentPlayerIndex 0, black). The modal is pure
+  // presentation of the server's seat assignment — both players must see the
+  // SAME winner, unlike the old client-side coin flip.
+  const tossSeat = snapshot?.coinToss?.winnerIndex ?? (snapshot ? 0 : null);
+  const serverTossWinner = snapshot
+    ? (mySeatIndex === tossSeat ? 0 : 1)
+    : null;
+
+  const handleCoinTossComplete = () => {
     setShowCoinToss(false);
-    const obaWon = winnerIdx === 1 || !!winnerPlayer?.isAi;
-    if (obaWon) {
-      setFirstPlayer('oba');
-      setEffectiveColor('black');
-    } else {
-      setFirstPlayer('player');
-      setEffectiveColor('white');
-    }
+    // Seat order is fixed by the server (seat 0 moves first); the coin toss
+    // modal is display-only. Keep the display colour aligned with the server.
+    setFirstPlayer(mySeatIndex === 0 ? 'player' : 'oba');
   };
 
   const myName = userProfile?.username || userProfile?.displayName || 'You';
@@ -158,31 +191,37 @@ export default function DraughtsGameScreen({ route, navigation }) {
     [myName, liveName],
   );
 
+  // Display colour follows the server's seat colour (seat 0 = black). Both
+  // clients therefore render the SAME colour assignment — no more mirrored
+  // "I'm white / no, I'm white" between the two phones.
+  const myDisplayColor = remote?.seatColors?.[mySeatIndex] === 'white' ? 'white' : 'black';
+
   return (
     <View style={styles.container}>
       <CheckersScreen
         stake={stake}
         timer={timer}
-        playerColor={effectiveColor}
-        humanColor={effectiveColor}
+        playerColor={myDisplayColor}
+        humanColor={myDisplayColor}
         aiDifficulty={aiDifficulty}
-        secondsRemaining={isMultiplayer ? session.secondsRemaining : undefined}
-        isRemote={isMultiplayer}
+        secondsRemaining={remoteMode ? session.secondsRemaining : undefined}
+        isRemote={remoteMode && !!remote}
         remote={remote}
-        paused={showCoinToss}
+        paused={showCoinToss || (remoteMode && !remote)}
         firstPlayer={firstPlayer}
         isRejoin={isRejoin}
         onRemoteMove={(move) => session.move(engineMoveToServer(move))}
         onControl={isPractice ? session.control : undefined}
-        onWin={handleLocalWin}
-        onRemoteGameOver={isMultiplayer ? (winnerSide) => {
+        onWin={isPractice ? undefined : handleLocalWin}
+        onRemoteGameOver={remoteMode ? (winnerSide) => {
           setTimeout(() => navigateResultRef.current(winnerSide === remote?.humanSide), 800);
         } : undefined}
         onBack={handleBack}
       />
       <CoinTossModal
-        visible={showCoinToss}
+        visible={showCoinToss && !!snapshot}
         players={draftPlayers}
+        initialWinnerIndex={serverTossWinner}
         gameName="Dráfù Game"
         onComplete={handleCoinTossComplete}
       />
@@ -218,6 +257,30 @@ export default function DraughtsGameScreen({ route, navigation }) {
           <Text style={styles.overlayText}>
             {session.error || 'Joining live room…'}
           </Text>
+          {!!session.error && (
+            <TouchableOpacity style={styles.retryBtn} onPress={session.retry} accessibilityRole="button">
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      {isPractice && !remote && (
+        <View style={styles.overlay}>
+          <TouchableOpacity style={styles.overlayBackBtn} activeOpacity={0.8} onPress={handleBack} accessibilityLabel="Back to Dashboard">
+            <ArrowLeft size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          {!session.error && <ActivityIndicator size="large" color="#10B981" />}
+          <Text style={styles.overlayText}>
+            {session.error
+              ? `Could not reach the game server. ${session.error}`
+              : 'Starting practice game…'}
+          </Text>
+          {!!session.error && (
+            <TouchableOpacity style={styles.retryBtn} onPress={session.restart} accessibilityRole="button">
+              <Text style={styles.retryText}>Try again</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
       <AdBanner />
@@ -237,6 +300,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 50,
+  },
+  retryBtn: {
+    marginTop: 18,
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderRadius: 22,
+    backgroundColor: '#10B981',
+  },
+  retryText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 14,
   },
   container: {
     flex: 1,

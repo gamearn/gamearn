@@ -25,7 +25,10 @@ export function useServerGame({ gameType, roomId, uid, options = {} }) {
   }, []);
 
   useEffect(() => {
-    if (!uid) { setError('Sign in to play.'); setStatus('error'); return; }
+    // Practice runs server-side against anonymous sessions (backend falls back
+    // to `practice_anon`), so no uid is required there. Live rooms still need
+    // an authenticated uid before a socket session may start.
+    if (!uid && roomId) { setError('Sign in to play.'); setStatus('error'); return; }
     let alive = true;
     let socket;
     let sessionId;

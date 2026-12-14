@@ -664,8 +664,30 @@ test('Draughts CheckersEngine Oba AI returns valid moves promptly for white and 
 
 test('DraughtsGameScreen configures remoteMode for practice against Oba', () => {
   const code = fs.readFileSync(path.join(root, 'src', 'screens', 'games', 'DraughtsGameScreen.js'), 'utf8');
-  assert.ok(code.includes("effectiveUid = uid || (isPractice ? 'practice_anon' : null)"));
-  assert.ok(code.includes('remoteMode = isMultiplayer || (isPractice && !!effectiveUid)'));
+  // Practice must run server-side without a signed-in uid (backend uses
+  // practice_anon); live rooms use the real uid. remoteMode covers both.
+  assert.ok(code.includes("const effectiveUid = isMultiplayer ? (uid || null) : null;"));
+  assert.ok(code.includes('remoteMode = isMultiplayer || isPractice'));
+  // The coin toss must reflect the server's seat decision, not a local flip.
+  assert.ok(code.includes('initialWinnerIndex={serverTossWinner}'));
   assert.ok(code.includes('navigateResultRef.current'));
+});
+
+test('useServerGame permits anonymous practice but blocks anonymous live rooms', () => {
+  const code = fs.readFileSync(path.join(root, 'src', 'games', 'useServerGame.js'), 'utf8');
+  // The hard "!uid" gate must only apply to live rooms; practice endpoints run
+  // server-side with practice_anon and must start without sign-in.
+  assert.ok(code.includes("if (!uid && roomId) { setError('Sign in to play.'); setStatus('error'); return; }"));
+  assert.ok(!code.includes("if (!uid) { setError('Sign in to play.')"));
+});
+
+test('CheckersScreen remote mode offers server-declared moves first', () => {
+  const code = fs.readFileSync(path.join(root, 'src', 'games', 'checkers', 'CheckersScreen.js'), 'utf8');
+  // The server is authoritative for legality in remote mode: the picker must
+  // prefer remote.legalMoves and only fall back to engine moves when the
+  // server snapshot declared none.
+  assert.ok(code.includes('const movesFor = (pieceIndex) => {'));
+  assert.ok(code.includes('remote.legalMoves'));
+  assert.ok(code.includes('if (serverMoves.length > 0) return serverMoves;'));
 });
 

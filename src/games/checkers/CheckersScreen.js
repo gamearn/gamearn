@@ -317,6 +317,17 @@ export function CheckersScreen({
     if (gameOver.isOver || !remote) return;
     setHintMove(null);
 
+    // The server is authoritative for legality: only offer moves it declared
+    // (remote.legalMoves). Local engine moves are used solely as a fallback if
+    // the server snapshot carried none, never as the primary source.
+    const movesFor = (pieceIndex) => {
+      const serverMoves = Array.isArray(remote.legalMoves)
+        ? remote.legalMoves.filter((m) => m.from === pieceIndex)
+        : [];
+      if (serverMoves.length > 0) return serverMoves;
+      return getLegalMovesForSquare(boardState, remote.humanSide, pieceIndex);
+    };
+
     // If destination is pressed for currently selected piece
     if (selected !== null) {
       if (index === selected) {
@@ -328,15 +339,8 @@ export function CheckersScreen({
       const targetPiece = boardState[index];
       // Select another friendly piece to switch selection
       if (targetPiece && targetPiece.side === remote?.humanSide) {
-        const serverMoves = Array.isArray(remote?.legalMoves) && remote.legalMoves.length > 0
-          ? remote.legalMoves.filter((m) => m.from === index)
-          : [];
-        const engineMoves = getLegalMovesForSquare(boardState, remote?.humanSide, index);
-        const moveMap = new Map();
-        [...engineMoves, ...serverMoves].forEach((m) => moveMap.set(m.to, m));
-        const candidateMoves = Array.from(moveMap.values());
         setSelected(index);
-        setValidMoves(candidateMoves);
+        setValidMoves(movesFor(index));
         setNotice('');
         return;
       }
@@ -374,17 +378,8 @@ export function CheckersScreen({
     // Select piece or switch directly to another friendly piece
     const piece = boardState[index];
     if (piece && piece.side === remote.humanSide) {
-      const serverMoves = Array.isArray(remote.legalMoves) && remote.legalMoves.length > 0
-        ? remote.legalMoves.filter((m) => m.from === index)
-        : [];
-      const engineMoves = getLegalMovesForSquare(boardState, remote.humanSide, index);
-      // Ensure player can choose any valid move (simple or capture) for their selected piece
-      const moveMap = new Map();
-      [...engineMoves, ...serverMoves].forEach((m) => moveMap.set(m.to, m));
-      const candidateMoves = Array.from(moveMap.values());
-
       setSelected(index);
-      setValidMoves(candidateMoves);
+      setValidMoves(movesFor(index));
       setNotice('');
     } else {
       setSelected(null);
