@@ -37,7 +37,6 @@ import {
   drawCard,
   getAiMove,
   playCard,
-  reduceStateOnTurnTimeout,
   isValidMove,
   parseTimerSec,
 } from './whotGameEngine';
@@ -514,7 +513,7 @@ export function WhotScreen({
     if (id === 'hint') {
       const top = gameState.discardPile[gameState.discardPile.length - 1];
       const req = gameState.requestedShape;
-      const validCards = humanHand.filter((c) => c.value === 20 || (req ? c.shape === req : (c.shape === top.shape || c.value === top.value)));
+      const validCards = humanHand.filter((c) => c && (c.value === 20 || (req ? c.shape === req : (top && (c.shape === top.shape || c.value === top.value)))));
       if (validCards.length > 0) {
         const bestCard = validCards.find((c) => c.value === 20) || validCards[0];
         setGameState((prev) => ({ ...prev, statusMessage: `💡 Hint: Play ${bestCard.value} ${bestCard.shape.toUpperCase()}!` }));
@@ -582,8 +581,8 @@ export function WhotScreen({
   // Handle WHOT Shape Selection
   function handleSelectShape(shape) {
     setDialog(null);
-    const whotCard = (pendingWhotCardId && humanHand.find((c) => c.id === pendingWhotCardId))
-      || humanHand.find((c) => Number(c?.value) === 20 || c?.shape === 'whot');
+    const whotCard = (pendingWhotCardId && humanHand.find((c) => c && c.id === pendingWhotCardId))
+      || humanHand.find((c) => c && (Number(c?.value) === 20 || c?.shape === 'whot'));
 
     if (!whotCard) {
       setPendingWhotCardId(null);
@@ -723,7 +722,7 @@ export function WhotScreen({
     }));
   }
 
-  const selectedIndex = humanHand.findIndex((c) => c.id === selected);
+  const selectedIndex = humanHand.findIndex((c) => c && c.id === selected);
   const centers = getCardCenters(humanHand.length, selectedIndex);
   const bonusHours = String(Math.floor(gameState.dailyBonusSeconds / 3600)).padStart(2, '0');
   const bonusMins = String(Math.floor((gameState.dailyBonusSeconds % 3600) / 60)).padStart(2, '0');
