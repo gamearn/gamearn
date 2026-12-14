@@ -1,15 +1,15 @@
 // Presentation only. Pit ownership, moves, sowing, captures and results come
-// from the server. Rotate the board so the signed-in player's row is below.
+// from the server. The artwork has the local player on pits 0-5 and the
+// opponent on 6-11, so seat 1 sees the same board turned 180 degrees.
 export function serverPitIndex(displayIndex, playerIndex) {
-  const index = (displayIndex + 6) % 12;
-  return playerIndex === 0 ? index : 11 - index;
+  return (displayIndex + playerIndex * 6) % 12;
 }
 
 export function ayoView(snapshot, uid) {
   const playerIndex = snapshot.players.findIndex((player) => player.uid === uid);
   if (playerIndex < 0) throw new Error('You are not a participant in this Ayo game.');
   const rotate = (board) => Array.from({ length: 12 }, (_, index) => board[serverPitIndex(index, playerIndex)]);
-  const displayPit = (index) => Array.from({ length: 12 }, (_, i) => i).find((i) => serverPitIndex(i, playerIndex) === index);
+  const displayPit = (index) => (index + 12 - playerIndex * 6) % 12;
   const completed = snapshot.status === 'completed';
   const scores = snapshot.finalScores
     ? [snapshot.finalScores.player0, snapshot.finalScores.player1]

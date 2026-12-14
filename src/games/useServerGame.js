@@ -196,17 +196,7 @@ export function useServerGame({ gameType, roomId, uid, options = {} }) {
         // Fast start: immediately deliver authoritative state with zero lag
         receive(state, true, false, receivedAt);
         setStatus(state.status || 'playing');
-      }).catch((err) => {
-        // If practice start has a network issue or timeout, stay in playing mode with local state
-        if (!roomId) {
-          if (alive) {
-            setStatus('playing');
-            setError('');
-          }
-          return;
-        }
-        fail(err);
-      });
+      }).catch(fail);
     }
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active' && !busy.current) sync();
