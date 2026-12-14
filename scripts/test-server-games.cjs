@@ -179,6 +179,8 @@ test('WhotGameScreen runs practice on the server with retry, WhotScreen imports 
   assert.ok(screen.includes('practice ? session.restart : session.retry'));
   const whotScreen = fs.readFileSync(path.join(root, 'src', 'games', 'whot', 'WhotScreen.js'), 'utf8');
   assert.ok(!whotScreen.includes('reduceStateOnTurnTimeout'));
+  const hook = fs.readFileSync(path.join(root, 'src', 'games', 'useServerGame.js'), 'utf8');
+  assert.ok(hook.includes('model.snapshot?.currentPlayerUid === resolvedUid'));
 });
 
 test('Whot adapter strictly preserves match settings: custom cards and turn timer', () => {
