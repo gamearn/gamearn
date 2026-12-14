@@ -36,8 +36,15 @@ const GAME_BY_TYPE = {
 
 const formatElapsed = (createdAt) => {
   if (!createdAt) return '00:00';
-  const startMs = typeof createdAt === 'number' ? createdAt : Date.parse(createdAt);
-  if (Number.isNaN(startMs)) return '00:00';
+  let startMs;
+  if (typeof createdAt === 'number') {
+    startMs = createdAt;
+  } else if (typeof createdAt === 'string' && /^\d+$/.test(createdAt.trim())) {
+    startMs = Number(createdAt.trim());
+  } else {
+    startMs = Date.parse(createdAt);
+  }
+  if (!Number.isFinite(startMs) || Number.isNaN(startMs)) return '00:00';
 
   const diffSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
   const hours = Math.floor(diffSec / 3600);

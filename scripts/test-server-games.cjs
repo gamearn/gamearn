@@ -669,3 +669,59 @@ test('DraughtsGameScreen configures remoteMode for practice against Oba', () => 
   assert.ok(code.includes('navigateResultRef.current'));
 });
 
+test('signup OTP failures are surfaced instead of silently falling back to local codes', () => {
+  const auth = fs.readFileSync(path.join(root, 'src', 'context', 'AuthContext.js'), 'utf8');
+  // Undelivered server mail must be an explicit error, never a fake success.
+  assert.ok(auth.includes("if (res?.delivered === false)"));
+  assert.ok(auth.includes('We could not send the verification email.'));
+  // The old locally-generated fallback code path must stay gone.
+  assert.ok(!auth.includes('@gamearn_signup_otp_') || auth.includes('removeItem(`@gamearn_signup_otp_'));
+  assert.ok(!auth.includes('Math.random() * 900000'));
+  const screen = fs.readFileSync(path.join(root, 'src', 'screens', 'auth', 'EmailVerificationScreen.js'), 'utf8').replace(/\r\n/g, '\n');
+  assert.ok(screen.includes('await sendEmailOtp(email);\n      setTimer(119);'));
+});
+
+test('startup auth waits for JS+native settle and splash guards the login flash', () => {
+  const firebase = fs.readFileSync(path.join(root, 'src', 'services', 'firebase.js'), 'utf8');
+  assert.ok(firebase.includes("if (!u && (!jsSettled || !nativeSettled)) return;"));
+  const splash = fs.readFileSync(path.join(root, 'src', 'screens', 'auth', 'SplashScreen.js'), 'utf8');
+  assert.ok(splash.includes('if (!user && getCurrentUser()'));
+  assert.ok(splash.includes("navigation.replace('Login')"));
+});
+
+test('username chosen at signup is persisted through register and profile updates', () => {
+  const auth = fs.readFileSync(path.join(root, 'src', 'context', 'AuthContext.js'), 'utf8');
+  assert.ok(auth.includes('username: cleanUsername,'));
+  assert.ok(auth.includes("...(updates.username ? { username: String(updates.username).trim().toLowerCase() } : {})"));
+  assert.ok(auth.includes("const username = me?.username || cached?.username"));
+});
+
+test('formatElapsed guards null, numeric, ISO and garbage timestamps', () => {
+  const code = fs.readFileSync(path.join(root, 'src', 'screens', 'challenge', 'ChallengeHubScreen.js'), 'utf8');
+  assert.ok(code.includes("if (!createdAt) return '00:00';"));
+  assert.ok(code.includes('Number.isFinite(startMs)'));
+  // Exercise the same logic shape used by the screen for representative inputs.
+  const formatElapsed = (createdAt) => {
+    if (!createdAt) return '00:00';
+    let startMs;
+    if (typeof createdAt === 'number') startMs = createdAt;
+    else if (typeof createdAt === 'string' && /^\d+$/.test(createdAt.trim())) startMs = Number(createdAt.trim());
+    else startMs = Date.parse(createdAt);
+    if (!Number.isFinite(startMs) || Number.isNaN(startMs)) return '00:00';
+    const diffSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+    const hours = Math.floor(diffSec / 3600);
+    const minutes = Math.floor((diffSec % 3600) / 60);
+    const seconds = diffSec % 60;
+    const mm = String(minutes).padStart(2, '0');
+    const ss = String(seconds).padStart(2, '0');
+    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+  };
+  assert.equal(formatElapsed(null), '00:00');
+  assert.equal(formatElapsed(undefined), '00:00');
+  assert.equal(formatElapsed('not-a-date'), '00:00');
+  assert.equal(formatElapsed({}), '00:00');
+  assert.match(formatElapsed(Date.now() - 65000), /^\d{2}:\d{2}$/);
+  assert.match(formatElapsed(String(Date.now() - 65000)), /^\d{2}:\d{2}$/);
+  assert.match(formatElapsed(new Date(Date.now() - 65000).toISOString()), /^\d{2}:\d{2}$/);
+});
+
