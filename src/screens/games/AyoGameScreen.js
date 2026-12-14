@@ -3,7 +3,8 @@ import { View, StyleSheet, Text, ActivityIndicator, TouchableOpacity } from 'rea
 import { ArrowLeft } from 'lucide-react-native';
 import { AyoScreen } from '../../games/ayo/AyoScreen';
 import { useAuth } from '../../context/AuthContext';
-import { useOnlineMatch } from '../../games/useOnlineMatch';
+import { useServerGame } from '../../games/useServerGame';
+import { ayoView } from '../../games/ayo/ayoPresentation';
 import { setActiveMatch, clearActiveMatch } from '../../utils/activeMatch';
 import CoinTossModal from '../../components/CoinTossModal';
 import AdBanner from '../../components/AdBanner';
@@ -12,6 +13,8 @@ const STATUS_TEXT = {
   idle: '',
   joining: 'Joining room…',
   waiting: 'Waiting for opponent…',
+  connecting: 'Reconnecting…',
+  completed: 'Match over',
   playing: 'Live match',
   game_over: 'Match over',
   aborted: 'Match cancelled',
@@ -19,7 +22,7 @@ const STATUS_TEXT = {
 };
 
 export default function AyoGameScreen({ route, navigation }) {
-  const { userProfile } = useAuth();
+  const { user, userProfile } = useAuth();
   const params = route.params || {};
   const isMultiplayer = params.mode === 'multiplayer' && !!params.roomId;
   const isPractice = params.mode === 'practice' || !isMultiplayer;
@@ -38,20 +41,23 @@ export default function AyoGameScreen({ route, navigation }) {
     });
   }, [isRejoin]);
 
-  const m = useOnlineMatch({
-    roomId: isMultiplayer ? params.roomId : null,
+  const uid = user?.uid;
+  // Practice (vs the server's Oba) and live rooms both run through the server.
+  const session = useServerGame({
     gameType: 'ayo',
-    onExit: () => navigation.goBack(),
+    roomId: isMultiplayer ? params.roomId : null,
+    uid,
+    options: { timer, playerRating: params.playerRating || 1200 },
   });
-
-  const [winBanner, setWinBanner] = useState(false);
-  const [showCoinToss, setShowCoinToss] = useState(true);
-  const [firstPlayer, setFirstPlayer] = useState(1);
+  const snapshot = session.snapshot;
+  const view = useMemo(() => (snapshot ? ayoView(snapshot, uid) : null), [snapshot, uid]);
+  const [showCoinToss, setShowCoinToss] = useState(!isRejoin);
+  const finished = useRef(false);
 
   const myName = userProfile?.username || userProfile?.displayName || 'You';
-  const opponentDisplayName = isMultiplayer
-    ? (m.opponent?.username || m.opponent?.displayName || 'Live opponent')
-    : 'Oba 👑';
+  const opponentDisplayName = !isMultiplayer || view?.opponentName === 'Oba'
+    ? 'Oba 👑'
+    : (view?.opponentName || 'Live opponent');
 
   const ayoPlayers = useMemo(
     () => [
@@ -61,32 +67,33 @@ export default function AyoGameScreen({ route, navigation }) {
     [myName, opponentDisplayName, isMultiplayer],
   );
 
-  const handleCoinTossComplete = (winnerIdx) => {
-    setFirstPlayer(winnerIdx === 1 ? 2 : 1);
-    setShowCoinToss(false);
-  };
+  // The server tosses the coin; the modal only shows its decision.
+  const tossSeat = snapshot?.coinToss?.winnerIndex;
+  const tossWinner = view && (tossSeat != null
+    ? (tossSeat === view.playerIndex ? 0 : 1)
+    : (view.activePlayer === 1 ? 0 : 1));
 
-  const handleHumanMove = (pitIndex) => {
-    if (isMultiplayer && typeof pitIndex === 'number') {
-      m.sendMove({ pitIndex });
-    }
-  };
-
-  const handleWin = (won = true, finalScores = null) => {
-    setWinBanner(true);
-    setTimeout(() => {
+  // Leave for the result screen once the last server move has been drawn. A
+  // forfeit arrives as session.result even if the board never changed.
+  const completed = session.status === 'completed' || snapshot?.status === 'completed';
+  useEffect(() => {
+    if (!completed || !view || session.queue.length || finished.current) return undefined;
+    finished.current = true;
+    clearActiveMatch();
+    const winner = session.result ? session.result.winner : snapshot.winner;
+    const timerId = setTimeout(() => {
       navigation.replace('GameResult', {
-        serverConfirmed: isMultiplayer,
-        isWinner: won,
-        isDraw: false,
-        completionReason: 'normal',
-        myScore: finalScores ? finalScores[0] : (won ? 28 : 20),
-        opponentScore: finalScores ? finalScores[1] : (won ? 20 : 28),
+        serverConfirmed: true,
+        isWinner: winner === uid,
+        isDraw: winner == null,
+        completionReason: snapshot.completionReason || 'normal',
+        myScore: view.scores[0],
+        opponentScore: view.scores[1],
         opponentName: opponentDisplayName,
         gameId: 'ayo',
         gameName: 'Ayò Ọ̀pọ́n',
         targetScreen: 'AyoGame',
-        matchId: (isMultiplayer ? params.roomId : null) || null,
+        matchId: session.sessionId || params.roomId || null,
         stake: isMultiplayer ? (params.stake || 250) : 0,
         matchSettings: {
           ...route.params,
@@ -95,7 +102,8 @@ export default function AyoGameScreen({ route, navigation }) {
         },
       });
     }, 800);
-  };
+    return () => clearTimeout(timerId);
+  }, [completed, session.queue.length]);
 
   const handleBack = () => {
     navigation.navigate('GameLobby', {
@@ -107,24 +115,35 @@ export default function AyoGameScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      <AyoScreen
-        timer={timer}
-        seedCount={params.seedCount || 4}
-        aiDifficulty={params.aiDifficulty || 'auto'}
-        opponentName={opponentDisplayName}
-        firstPlayer={firstPlayer}
-        paused={showCoinToss}
-        isRejoin={isRejoin}
-        onWin={handleWin}
-        onBack={handleBack}
-        onHumanMove={handleHumanMove}
-      />
+      {view ? (
+        <AyoScreen
+          session={session}
+          uid={uid}
+          selfName={myName}
+          onBack={handleBack}
+          onRestart={isMultiplayer ? undefined : session.restart}
+        />
+      ) : (
+        <View style={styles.overlay}>
+          <TouchableOpacity style={styles.overlayBackBtn} activeOpacity={0.8} onPress={handleBack} accessibilityLabel="Back to Dashboard">
+            <ArrowLeft size={22} color="#FFFFFF" />
+          </TouchableOpacity>
+          {session.status !== 'error' && <ActivityIndicator size="large" color="#10B981" />}
+          <Text style={styles.overlayText}>{session.error || 'Connecting to the game server…'}</Text>
+          {session.status === 'error' && !isMultiplayer && (
+            <TouchableOpacity onPress={session.restart} accessibilityRole="button">
+              <Text style={styles.overlayText}>Try again</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       <CoinTossModal
-        visible={showCoinToss}
+        visible={showCoinToss && !!view}
         players={ayoPlayers}
+        initialWinnerIndex={tossWinner}
         gameName="Ayò Ọ̀pọ́n"
-        onComplete={handleCoinTossComplete}
+        onComplete={() => setShowCoinToss(false)}
       />
 
       {isPractice && (
@@ -138,24 +157,7 @@ export default function AyoGameScreen({ route, navigation }) {
         <View style={styles.liveBar} pointerEvents="none">
           <Text style={styles.liveTitle}>Ayò Ọ̀pọ́n — Live</Text>
           <Text style={styles.liveOpp}>{opponentDisplayName}</Text>
-          <Text style={styles.liveStatus}>{STATUS_TEXT[m.status] || m.status}</Text>
-          {m.banner ? <Text style={styles.liveBanner}>{m.banner}</Text> : null}
-        </View>
-      )}
-
-      {winBanner && !isMultiplayer && (
-        <View style={styles.winBanner} pointerEvents="none">
-          <Text style={styles.winBannerText}>You win!</Text>
-        </View>
-      )}
-
-      {isMultiplayer && m.status === 'joining' && (
-        <View style={styles.overlay}>
-          <TouchableOpacity style={styles.overlayBackBtn} activeOpacity={0.8} onPress={handleBack} accessibilityLabel="Back to Dashboard">
-            <ArrowLeft size={22} color="#FFFFFF" />
-          </TouchableOpacity>
-          <ActivityIndicator size="large" color="#10B981" />
-          <Text style={styles.overlayText}>Joining live room…</Text>
+          <Text style={styles.liveStatus}>{STATUS_TEXT[session.status] || session.status}</Text>
         </View>
       )}
       <AdBanner />

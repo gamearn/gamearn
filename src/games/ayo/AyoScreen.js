@@ -11,16 +11,7 @@ import {
 } from 'react-native';
 import { ArrowLeft, RotateCcw, Award } from 'lucide-react-native';
 import { ART_HEIGHT, ART_WIDTH, AyoArtwork, AyoGradients, PITS_CONFIG } from './AyoArtwork';
-import {
-  createAyoInitialState,
-  getAyoAiMove,
-  getAyoMoveSteps,
-  isValidAyoMove,
-} from './ayoGameEngine';
-import { setActiveMatch, clearActiveMatch, getActiveMatch, updateActiveMatchState } from '../../utils/activeMatch';
-import { useAuth } from '../../context/AuthContext';
-import { recordGameStreak } from '../../utils/recordGameStreak';
-import { getAiDifficulty } from '../../utils/aiDifficulty';
+import { ayoView, serverPitIndex } from './ayoPresentation';
 
 import Svg, { G, Path, Rect } from 'react-native-svg';
 
@@ -74,192 +65,32 @@ function AyoBackgroundAnimation() {
   );
 }
 
-function parseTimerSec(timerStr) {
-  if (!timerStr) return 120;
-  if (typeof timerStr === 'number') return timerStr;
-  if (timerStr.endsWith('s')) return parseInt(timerStr, 10);
-  if (timerStr.endsWith('m')) return parseInt(timerStr, 10) * 60;
-  return 120;
-}
-
-export function AyoScreen({
-  timer = '2m',
-  seedCount = 4,
-  onWin,
-  onBack,
-  onHumanMove,
-  aiDifficulty = 'auto',
-  opponentName = 'Oba 👑',
-  firstPlayer = 1,
-  paused = false,
-  isRejoin = false,
-}) {
+// Renders the server's board. It never picks a move, passes a turn or decides a
+// result; `session` (useServerGame) is the only source of game state.
+export function AyoScreen({ session, uid, selfName = 'You', onBack, onRestart }) {
   const [bounds, setBounds] = useState({ width: 0, height: 0 });
-  const [gameState, setGameState] = useState(() => createAyoInitialState(seedCount, firstPlayer));
-  const [selected, setSelected] = useState(null);
-  const [activePit, setActivePit] = useState(null);
-  const [capturedPits, setCapturedPits] = useState([]);
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [dialogVisible, setDialogVisible] = useState(false);
-
-  const gameStateRef = useRef(gameState);
-  const animTimerRef = useRef(null);
+  const [view, setView] = useState(null);
+  const [sowing, setSowing] = useState(null);
+  const { update, complete, secondsRemaining, canMove, pending } = session;
 
   useEffect(() => {
-    gameStateRef.current = gameState;
-  }, [gameState]);
-
-  // Sync starter if toss resolves after mount and match has not started yet
-  useEffect(() => {
-    if (gameState.gameStatus !== 'playing') return;
-    const isUnmoved = gameState.scores[0] === 0 && gameState.scores[1] === 0;
-    if (isUnmoved && gameState.activePlayer !== firstPlayer) {
-      setGameState((prev) => ({
-        ...prev,
-        activePlayer: firstPlayer,
-        statusMessage: firstPlayer === 2
-          ? `${opponentName} plays first! Preparing opening move…`
-          : 'Your turn! Tap one of your bottom pits (1–6) to sow seeds.',
-      }));
-    }
-  }, [firstPlayer, opponentName]);
-
-  const turnDuration = parseTimerSec(timer);
-  const [secondsRemaining, setSecondsRemaining] = useState(turnDuration);
-
-  // Turn Countdown & Timeout forfeit handling
-  useEffect(() => {
-    if (paused || gameState.gameStatus === 'game_over' || isAnimating) return;
-    const interval = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          // Timeout! Pass turn to opponent
-          setGameState((current) => {
-            if (current.gameStatus === 'game_over') return current;
-            const nextPlayer = current.activePlayer === 1 ? 2 : 1;
-            const msg = current.activePlayer === 1
-              ? `⏱️ Time's up! Turn passed to ${opponentName}.`
-              : `⏱️ ${opponentName} timed out! Your turn.`;
-            return {
-              ...current,
-              activePlayer: nextPlayer,
-              statusMessage: msg,
-            };
-          });
-          return turnDuration;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [paused, gameState.gameStatus, isAnimating, turnDuration, opponentName]);
-
-  useEffect(() => {
-    setSecondsRemaining(turnDuration);
-  }, [gameState.activePlayer, turnDuration]);
-
-  const { updateProfileData, userProfile } = useAuth();
-  const gameOverStreakRecorded = useRef(false);
-
-  useEffect(() => {
-    let alive = true;
-    getActiveMatch().then((match) => {
-      if (alive && isRejoin && match?.gameId === 'ayo' && match?.savedState && match.savedState.gameStatus !== 'game_over') {
-        setGameState(match.savedState);
-      } else {
-        setActiveMatch({
-          gameId: 'ayo',
-          gameName: 'Ayò Ọ̀pọ́n',
-          targetScreen: 'AyoGame',
-          durationSecs: 120,
-        });
+    if (!update) return;
+    let timer;
+    const result = ayoView(update.snapshot, uid);
+    const steps = update.animate ? result.steps : [];
+    const play = (index) => {
+      if (index >= steps.length) {
+        setSowing(null);
+        setView(result);
+        complete(update.id);
+        return;
       }
-    });
-
-    return () => { alive = false; };
-  }, [isRejoin]);
-
-  useEffect(() => {
-    return () => {
-      if (animTimerRef.current) {
-        clearInterval(animTimerRef.current);
-        animTimerRef.current = null;
-      }
+      setSowing(steps[index]);
+      timer = setTimeout(() => play(index + 1), 240);
     };
-  }, []);
-
-  const executeAnimatedMove = (pitIndex) => {
-    if (isAnimating) return;
-    setIsAnimating(true);
-    setSelected(pitIndex);
-
-    const { steps, finalState } = getAyoMoveSteps(gameStateRef.current, pitIndex);
-    if (!steps || steps.length === 0) {
-      setGameState(finalState);
-      setIsAnimating(false);
-      setSelected(null);
-      return;
-    }
-
-    let stepIdx = 0;
-    animTimerRef.current = setInterval(() => {
-      if (stepIdx < steps.length) {
-        const step = steps[stepIdx];
-        setGameState((prev) => ({
-          ...prev,
-          pits: step.pits,
-          scores: step.scores,
-          statusMessage: step.message,
-        }));
-        setActivePit(step.activePit);
-        setCapturedPits(step.capturedPits || []);
-        stepIdx++;
-      } else {
-        clearInterval(animTimerRef.current);
-        animTimerRef.current = null;
-        setTimeout(() => {
-          setActivePit(null);
-          setCapturedPits([]);
-          setSelected(null);
-          setGameState(finalState);
-          gameStateRef.current = finalState;
-          setIsAnimating(false);
-        }, 350);
-      }
-    }, 240);
-  };
-
-  // AI Turn Handling & Game Over
-  useEffect(() => {
-    if (gameState.gameStatus === 'game_over') {
-      clearActiveMatch();
-      if (!gameOverStreakRecorded.current) {
-        gameOverStreakRecorded.current = true;
-        if (onWin) {
-          onWin(gameState.winner === 1, gameState.scores);
-        } else {
-          setDialogVisible(true);
-        }
-      }
-      return;
-    }
-    if (gameState) {
-      updateActiveMatchState('ayo', gameState);
-    }
-
-    if (gameState.activePlayer === 2 && !isAnimating && !paused) {
-      const activeDifficulty = getAiDifficulty(userProfile, aiDifficulty);
-      const aiTimer = setTimeout(() => {
-        if (gameStateRef.current.activePlayer !== 2 || gameStateRef.current.gameStatus === 'game_over') return;
-        const bestPit = getAyoAiMove(gameStateRef.current, activeDifficulty);
-        if (bestPit !== null) {
-          executeAnimatedMove(bestPit);
-        }
-      }, 900);
-
-      return () => clearTimeout(aiTimer);
-    }
-  }, [gameState.activePlayer, gameState.gameStatus, isAnimating, aiDifficulty, paused]);
+    play(0);
+    return () => clearTimeout(timer);
+  }, [update, uid, complete]);
 
   function layout(event) {
     const { width, height } = event.nativeEvent.layout;
@@ -267,33 +98,8 @@ export function AyoScreen({
   }
 
   function handlePitPress(index) {
-    if (paused || isAnimating || gameState.gameStatus === 'game_over') return;
-    if (gameState.activePlayer !== 1) {
-      setGameState((prev) => ({ ...prev, statusMessage: `Wait for ${opponentName}'s turn!` }));
-      return;
-    }
-    if (!isValidAyoMove(gameState, index)) {
-      setGameState((prev) => ({ ...prev, statusMessage: "Select a valid pit on your row!" }));
-      return;
-    }
-
-    onHumanMove?.(index);
-    executeAnimatedMove(index);
-  }
-
-  function handleRestart() {
-    if (animTimerRef.current) {
-      clearInterval(animTimerRef.current);
-      animTimerRef.current = null;
-    }
-    const fresh = createAyoInitialState(seedCount);
-    setGameState(fresh);
-    gameStateRef.current = fresh;
-    setSelected(null);
-    setActivePit(null);
-    setCapturedPits([]);
-    setIsAnimating(false);
-    setDialogVisible(false);
+    if (!canMove || sowing || !view || index > 5 || !view.pits[index]) return;
+    session.move({ pitIndex: serverPitIndex(index, view.playerIndex) });
   }
 
   const effectiveWidth = bounds.width || (typeof window !== 'undefined' ? window.innerWidth : 380);
@@ -311,8 +117,13 @@ export function AyoScreen({
     height = ART_HEIGHT * scale;
   }
 
-  const targetHalfSeeds = (gameState.seedCount || 4) * 6;
-  const myDisplayName = userProfile?.username || userProfile?.displayName || 'You';
+  if (!view) return null;
+  const opponentName = view.opponentName;
+  const activePlayer = sowing ? view.movingPlayer : view.activePlayer;
+  const pits = sowing ? sowing.pits : view.pits;
+  const message = sowing
+    ? `${sowing.remaining} seeds left to sow`
+    : session.error || (pending ? 'Waiting for server...' : view.statusMessage);
 
   return (
     <View onLayout={layout} style={styles.root}>
@@ -326,27 +137,29 @@ export function AyoScreen({
         <View style={{ alignItems: 'center' }}>
           <Text style={styles.headerTitle}>AYÒ OLOPON</Text>
           <Text style={{ color: '#F59E0B', fontSize: 12, fontWeight: '800' }}>
-            ⏱️ {Math.floor(secondsRemaining / 60)}:{String(secondsRemaining % 60).padStart(2, '0')}
+            ⏱️ {secondsRemaining == null ? '--' : `${Math.floor(secondsRemaining / 60)}:${String(secondsRemaining % 60).padStart(2, '0')}`}
           </Text>
         </View>
-        <TouchableOpacity style={styles.iconBtn} onPress={handleRestart}>
-          <RotateCcw size={20} color="#F59E0B" />
-        </TouchableOpacity>
+        {onRestart ? (
+          <TouchableOpacity style={styles.iconBtn} onPress={onRestart} disabled={pending || !!sowing}>
+            <RotateCcw size={20} color="#F59E0B" />
+          </TouchableOpacity>
+        ) : <View style={{ width: 38 }} />}
       </View>
 
       {/* Top Player Profile HUD (Opponent / Oba) */}
       <View style={styles.playerHudTop}>
-        <View style={[styles.playerCard, gameState.activePlayer === 2 && styles.activePlayerGlow]}>
+        <View style={[styles.playerCard, activePlayer === 2 && styles.activePlayerGlow]}>
           <Text style={styles.avatarEmoji}>👑</Text>
           <View style={styles.playerInfo}>
             <Text style={styles.playerName}>{opponentName} (Top Row)</Text>
             <Text style={styles.scoreText}>
-              Seeds Captured: <Text style={styles.scoreValue}>{gameState.scores[1]}</Text> / {targetHalfSeeds}
+              Seeds Captured: <Text style={styles.scoreValue}>{view.scores[1]}</Text> / 24
             </Text>
           </View>
-          {gameState.activePlayer === 2 && (
+          {activePlayer === 2 && (
             <View style={styles.turnBadge}>
-              <Text style={styles.turnText}>{isAnimating ? 'SOWING...' : 'THINKING...'}</Text>
+              <Text style={styles.turnText}>{sowing ? 'SOWING...' : 'THINKING...'}</Text>
             </View>
           )}
         </View>
@@ -359,11 +172,11 @@ export function AyoScreen({
             <AyoArtwork
               width={width}
               height={height}
-              pits={gameState.pits}
-              scores={gameState.scores}
-              selected={selected}
-              activePit={activePit}
-              capturedPits={capturedPits}
+              pits={pits}
+              scores={view.scores}
+              selected={sowing ? sowing.pitIndex : null}
+              activePit={sowing ? sowing.pitIndex : null}
+              capturedPits={[]}
             />
           </View>
 
@@ -371,7 +184,7 @@ export function AyoScreen({
           <View style={{ position: 'absolute', top: 380 * scale, left: 100 * scale, width: 1200 * scale, alignItems: 'center' }}>
             <View style={{ backgroundColor: '#03271ddd', paddingHorizontal: 24 * scale, paddingVertical: 10 * scale, borderRadius: 24 * scale, borderWidth: 2 * scale, borderColor: '#F59E0B' }}>
               <Text style={{ color: '#FFF', fontSize: 26 * scale, fontWeight: '800', textAlign: 'center' }}>
-                {gameState.statusMessage}
+                {message}
               </Text>
             </View>
           </View>
@@ -381,7 +194,7 @@ export function AyoScreen({
             <Pressable
               key={pit.index}
               accessibilityRole="button"
-              disabled={isAnimating || gameState.gameStatus === 'game_over' || gameState.activePlayer !== 1}
+              disabled={!canMove || !!sowing || pit.index > 5 || !view.pits[pit.index]}
               onPress={() => handlePitPress(pit.index)}
               style={({ pressed }) => ({
                 position: 'absolute',
@@ -391,8 +204,8 @@ export function AyoScreen({
                 height: 158 * scale,
                 borderRadius: 79 * scale,
                 backgroundColor: pressed ? '#ffdc6644' : 'transparent',
-                borderColor: selected === pit.index ? '#F59E0B' : 'transparent',
-                borderWidth: selected === pit.index ? 3 * scale : 0,
+                borderColor: sowing?.pitIndex === pit.index ? '#F59E0B' : 'transparent',
+                borderWidth: sowing?.pitIndex === pit.index ? 3 * scale : 0,
                 cursor: 'pointer',
               })}
             />
@@ -402,17 +215,17 @@ export function AyoScreen({
 
       {/* Bottom Player Profile HUD (You - Player 1) */}
       <View style={styles.playerHudBottom}>
-        <View style={[styles.playerCard, gameState.activePlayer === 1 && styles.activePlayerGlow]}>
+        <View style={[styles.playerCard, activePlayer === 1 && styles.activePlayerGlow]}>
           <Text style={styles.avatarEmoji}>👑</Text>
           <View style={styles.playerInfo}>
-            <Text style={styles.playerName}>{myDisplayName} (Bottom Row)</Text>
+            <Text style={styles.playerName}>{selfName} (Bottom Row)</Text>
             <Text style={styles.scoreText}>
-              Seeds Captured: <Text style={styles.scoreValue}>{gameState.scores[0]}</Text> / {targetHalfSeeds}
+              Seeds Captured: <Text style={styles.scoreValue}>{view.scores[0]}</Text> / 24
             </Text>
           </View>
-          {gameState.activePlayer === 1 && (
+          {activePlayer === 1 && (
             <View style={[styles.turnBadge, { backgroundColor: '#10B981' }]}>
-              <Text style={styles.turnText}>{isAnimating ? 'SOWING...' : 'YOUR TURN'}</Text>
+              <Text style={styles.turnText}>{sowing ? 'SOWING...' : 'YOUR TURN'}</Text>
             </View>
           )}
         </View>

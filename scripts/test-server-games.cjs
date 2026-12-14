@@ -36,8 +36,8 @@ test('Ayo rotates both server seats and round-trips every selectable pit', () =>
     const view = presentation.ayoView(state, player.uid);
     assert.equal(view.playerIndex, seat);
     for (let index = 0; index < 12; index++) assert.equal(view.pits[index], presentation.serverPitIndex(index, seat));
-    const ownPits = view.pits.slice(6).sort((a, b) => a - b);
-    assert.deepEqual(ownPits, Array.from({ length: 6 }, (_, i) => seat * 6 + i));
+    // Own pits are artwork 0-5, in server order, so both seats sow the same way.
+    assert.deepEqual([...view.pits.slice(0, 6)], Array.from({ length: 6 }, (_, i) => seat * 6 + i));
     assert.equal(view.activePlayer, seat === 0 ? 1 : 2);
   });
   assert.throws(() => presentation.ayoView(state, 'stranger'));
