@@ -135,9 +135,6 @@ export function useServerGame({ gameType, roomId, uid, options = {} }) {
           // A concurrent turn update was in flight on the server; wait briefly and sync silently
           await new Promise(resolve => setTimeout(resolve, 400));
           await sync();
-        } else if (gameType === 'draughts') {
-          // Draughts: Player has complete move freedom!
-          // Suppress strict capture errors so player's piece stays and Oba plays smoothly.
         } else {
           await sync();
           if (alive) setError(err?.message || 'Move error');

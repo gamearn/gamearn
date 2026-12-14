@@ -167,7 +167,7 @@ export default function DraughtsGameScreen({ route, navigation }) {
         humanColor={effectiveColor}
         aiDifficulty={aiDifficulty}
         secondsRemaining={isMultiplayer ? session.secondsRemaining : undefined}
-        isRemote={isMultiplayer && !!remote && session.status !== 'error'}
+        isRemote={isMultiplayer}
         remote={remote}
         paused={showCoinToss}
         firstPlayer={firstPlayer}
