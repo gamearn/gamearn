@@ -90,7 +90,10 @@ test('Whot socket state hides opponent hands and renders the server turn seat', 
   assert.equal(view.players[0].hand[0].value, 1);
   assert.equal(view.players[0].hand[0].shape, 'circle');
   assert.equal(view.players[1].hand.length, 5); // opponent count only, no leaked cards
-  assert.equal(view.players[1].hand[0], undefined);
+  // Placeholders are opaque objects, never undefined holes: consumers that
+  // read .id/.value/.shape or run array callbacks must not crash.
+  assert.ok(view.players[1].hand.every((c) => c && typeof c === 'object' && c.hidden === true));
+  assert.equal(view.players[1].hand.findIndex((c) => c.id === 'nope'), -1);
   assert.equal(view.activePlayerIndex, 1);
   assert.equal(view.requestedShape, 'square');
   assert.equal(view.drawPile.length, 9);
@@ -135,6 +138,49 @@ test('Whot practice snapshot builds the human hand and counts the bot hand', () 
   assert.equal(view.players[1].name, 'Gamearn Bot');
   assert.equal(view.activePlayerIndex, 1);
   assert.equal(view.drawPile.length, 7);
+});
+
+test('Whot anonymous practice resolves the server-seated human (square 2 endgame)', () => {
+  // Signed-out practice: client uid is null, server seats practice_anon and
+  // reports humanPlayerIndices. The adapter must exclude the human from the
+  // opponents and keep every hand entry drawable/safe on the last card.
+  const data = {
+    players: [
+      { uid: 'practice_anon', displayName: 'Player', handSize: 1 },
+      { uid: 'bot_practice_1', displayName: 'Gamearn Bot', handSize: 3 },
+    ],
+    humanPlayerIndices: [0],
+    playerHand: [{ number: 2, shape: 'square' }],
+    topCard: { number: 5, shape: 'square' },
+    currentPlayerIndex: 0,
+    currentPlayerUid: 'practice_anon',
+    deckSize: 4,
+    status: 'playing',
+  };
+  const view = whotAdapter.practiceSnapshotToEngine(data, { selfUid: null, selfName: 'You' });
+  assert.equal(view.selfUid, 'practice_anon');
+  assert.equal(view.players.length, 2);
+  assert.equal(view.players[0].hand.length, 1);
+  assert.equal(view.players[0].hand[0].value, 2);
+  assert.equal(view.players[0].hand[0].shape, 'square');
+  assert.equal(view.players[1].hand.length, 3);
+  assert.ok(view.players[1].hand.every((c) => c && typeof c === 'object'));
+  assert.equal(view.activePlayerIndex, 0);
+  // Simulate the screen's tap path on the last card without throwing.
+  const humanHand = view.players[0].hand;
+  const card = humanHand.find((c) => c && c.id === humanHand[0].id);
+  assert.ok(card && card.value === 2 && card.shape === 'square');
+  assert.equal(humanHand.findIndex((c) => c && c.id === card.id), 0);
+});
+
+test('WhotGameScreen runs practice on the server with retry, WhotScreen imports stay valid', () => {
+  const screen = fs.readFileSync(path.join(root, 'src', 'screens', 'games', 'WhotGameScreen.js'), 'utf8');
+  assert.ok(screen.includes('const remoteMode = (multiplayer && !!params.roomId) || practice;'));
+  assert.ok(screen.includes('practice ? session.restart : session.retry'));
+  const whotScreen = fs.readFileSync(path.join(root, 'src', 'games', 'whot', 'WhotScreen.js'), 'utf8');
+  assert.ok(!whotScreen.includes('reduceStateOnTurnTimeout'));
+  const hook = fs.readFileSync(path.join(root, 'src', 'games', 'useServerGame.js'), 'utf8');
+  assert.ok(hook.includes('model.snapshot?.currentPlayerUid === resolvedUid'));
 });
 
 test('Whot adapter strictly preserves match settings: custom cards and turn timer', () => {

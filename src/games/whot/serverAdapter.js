@@ -44,6 +44,20 @@ function handSize(hand) {
   return 0;
 }
 
+// Opponent hands are private: the server sends only a count. Render
+// placeholders as opaque objects (never `undefined` holes) so every consumer
+// that reads `.id`/`.value`/`.shape` or calls array callbacks stays safe.
+function hiddenHand(size, seat = 1) {
+  const n = Math.max(0, Number(size) || 0);
+  return Array.from({ length: n }, (_, i) => ({
+    id: `hidden_${seat}_${i}`,
+    value: 0,
+    shape: 'hidden',
+    color: '#555555',
+    hidden: true,
+  }));
+}
+
 const SEAT_NAMES = ['Seat 2', 'Seat 3', 'Seat 4'];
 
 // Build a full engine gameState from a normalized view. The server decides
@@ -64,11 +78,11 @@ function buildEngineState(view, meta = {}) {
       ? opps.map((opp, idx) => ({
           id: idx + 1,
           name: opp.name || meta.opponentName || SEAT_NAMES[idx] || `Player ${idx + 2}`,
-          hand: Array.from({ length: opp?.handSize ?? meta.startCards ?? 6 }),
+          hand: hiddenHand(opp?.handSize ?? meta.startCards ?? 6, idx + 1),
           isAi: true,
           avatarIndex: oppAvatarIndices[idx % oppAvatarIndices.length],
         }))
-      : [{ id: 1, name: meta.opponentName || 'Oba 👑', hand: Array.from({ length: meta.startCards ?? 6 }), isAi: true, avatarIndex: 0 }]
+      : [{ id: 1, name: meta.opponentName || 'Oba 👑', hand: hiddenHand(meta.startCards ?? 6, 1), isAi: true, avatarIndex: 0 }]
     ),
   ];
 
@@ -119,6 +133,7 @@ function buildEngineState(view, meta = {}) {
 
   return {
     players,
+    selfUid: view.selfUid || null,
     activePlayerIndex,
     drawPile: Array.from({ length: view.deckSize || 0 }),
     discardPile: topCard ? [topCard] : [],
@@ -141,12 +156,18 @@ function buildEngineState(view, meta = {}) {
 
 // Practice REST snapshot → engine state.
 export function practiceSnapshotToEngine(data, opts = {}) {
-  const selfUid = opts.selfUid || 'practice_anon';
+  const playersList = Array.isArray(data.players) ? data.players : [];
+  // The anonymous practice human is seated by the server; resolve it from
+  // humanPlayerIndices when the caller's uid doesn't match any seat.
+  let selfUid = opts.selfUid || null;
+  if (!selfUid || (playersList.length > 0 && !playersList.some((p) => p.uid === selfUid))) {
+    const humanIdx = Array.isArray(data.humanPlayerIndices) ? data.humanPlayerIndices[0] : undefined;
+    if (humanIdx != null && playersList[humanIdx]) selfUid = playersList[humanIdx].uid;
+  }
+  if (!selfUid) selfUid = 'practice_anon';
   const selfName = opts.selfName || 'You';
   const fallbackHandSize = opts.startCards || 6;
-  const others = Array.isArray(data.players)
-    ? data.players.filter((p) => p.uid !== selfUid)
-    : [];
+  const others = playersList.filter((p) => p.uid !== selfUid);
   const opponents = others.length
     ? others.map((p) => ({
         handSize: p.handSize ?? fallbackHandSize,
