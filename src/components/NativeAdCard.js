@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, Image, StyleSheet } from 'react-native';
 import { getGoogleMobileAds, getNativeUnitId, initAdMob } from '../services/admob';
 
 export default function NativeAdCard({ style }) {
   const [nativeAd, setNativeAd] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  const retryTimerRef = useRef(null);
   const mod = getGoogleMobileAds();
   const unitId = getNativeUnitId();
 
@@ -17,7 +19,7 @@ export default function NativeAdCard({ style }) {
       if (!ok || !mounted) return;
       try {
         const ad = await mod.NativeAd.createForAdRequest(unitId, {
-          requestNonPersonalizedAdsOnly: true,
+          requestNonPersonalizedAdsOnly: false,
         });
         if (!mounted) {
           ad?.destroy?.();
@@ -26,15 +28,23 @@ export default function NativeAdCard({ style }) {
         loadedAd = ad;
         setNativeAd(ad);
       } catch {
-        if (mounted) setNativeAd(null);
+        if (mounted) {
+          setNativeAd(null);
+          if (attempt < 4) {
+            retryTimerRef.current = setTimeout(() => {
+              if (mounted) setAttempt((a) => a + 1);
+            }, 15000);
+          }
+        }
       }
     })();
 
     return () => {
       mounted = false;
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
       loadedAd?.destroy?.();
     };
-  }, [mod, unitId]);
+  }, [mod, unitId, attempt]);
 
   if (!mod || !nativeAd) {
     return null;

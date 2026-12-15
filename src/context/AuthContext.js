@@ -242,9 +242,9 @@ function profileFromMe(me, cached) {
     ) / 10
   );
 
-  const fullName = me?.fullName || cached?.fullName || me?.displayName || cached?.displayName || '';
+  const fullName = me?.fullName || me?.settings?.fullName || me?.displayName || cached?.fullName || cached?.displayName || '';
   const username = me?.username || cached?.username || (me?.email ? me.email.split('@')[0] : '');
-  const displayName = me?.displayName || cached?.displayName || fullName || username || '';
+  const displayName = me?.displayName || fullName || username || cached?.displayName || '';
   const name = displayName || username || '';
 
   const isSuperAdminEmail = (me?.email?.toLowerCase() === 'abbagem@gmail.com') || (me?.username?.toLowerCase() === 'jessejesutoni') || (me?.displayName?.toLowerCase() === 'jessejesutoni') ||
@@ -774,7 +774,7 @@ export const AuthProvider = ({ children }) => {
     try {
       await authApi.register({
         phoneNumber: rawPhone || fallbackPhone,
-        displayName: cleanUsername,
+        displayName: finalFullName,
         fullName: finalFullName,
         username: cleanUsername,
         referralCode: finalCode,

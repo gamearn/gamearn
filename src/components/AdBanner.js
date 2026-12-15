@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { getGoogleMobileAds, getBannerUnitId, initAdMob } from '../services/admob';
 
 export default function AdBanner({ style }) {
   const [ready, setReady] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const retryTimerRef = useRef(null);
   const mod = getGoogleMobileAds();
   const unitId = getBannerUnitId();
 
@@ -16,23 +18,37 @@ export default function AdBanner({ style }) {
     });
     return () => {
       active = false;
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
     };
   }, [mod, unitId]);
 
-  if (!mod || !unitId || !ready || failed) {
+  if (!mod || !unitId || !ready || hidden) {
     return null;
   }
 
   const { BannerAd, BannerAdSize } = mod;
   const size = BannerAdSize.ANCHORED_ADAPTIVE_BANNER || BannerAdSize.BANNER;
 
+  const handleFailed = () => {
+    setHidden(true);
+    if (retryCount < 4) {
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = setTimeout(() => {
+        setRetryCount((c) => c + 1);
+        setHidden(false);
+      }, 15000);
+    }
+  };
+
   return (
     <View style={[styles.container, style]}>
       <BannerAd
+        key={`banner-${retryCount}`}
         unitId={unitId}
         size={size}
-        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
-        onAdFailedToLoad={() => setFailed(true)}
+        requestOptions={{ requestNonPersonalizedAdsOnly: false }}
+        onAdLoaded={() => setHidden(false)}
+        onAdFailedToLoad={handleFailed}
       />
     </View>
   );

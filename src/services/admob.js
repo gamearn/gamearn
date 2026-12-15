@@ -71,10 +71,12 @@ export async function initAdMob() {
 }
 
 // ── After-Game Interstitial (frequency-capped) ───────────────────────────────
-const INTERSTITIAL_COOLDOWN_MS = 90 * 1000; // At most 1 interstitial every 90 seconds
+const INTERSTITIAL_COOLDOWN_MS = 45 * 1000; // At most 1 interstitial every 45 seconds
 let _interstitialAd = null;
 let _interstitialLoaded = false;
 let _lastInterstitialShownAt = 0;
+let _interstitialRetries = 0;
+let _interstitialRetryTimer = null;
 
 export async function preloadAfterGameInterstitial() {
   const mod = getGoogleMobileAds();
@@ -82,21 +84,33 @@ export async function preloadAfterGameInterstitial() {
   if (!mod || !unitId) return;
   await initAdMob();
   if (_interstitialAd && _interstitialLoaded) return;
+  if (_interstitialRetryTimer) {
+    clearTimeout(_interstitialRetryTimer);
+    _interstitialRetryTimer = null;
+  }
 
   try {
     const ad = mod.InterstitialAd.createForAdRequest(unitId, {
-      requestNonPersonalizedAdsOnly: true,
+      requestNonPersonalizedAdsOnly: false,
     });
     ad.addAdEventListener(mod.AdEventType.LOADED, () => {
       _interstitialLoaded = true;
+      _interstitialRetries = 0;
     });
     ad.addAdEventListener(mod.AdEventType.ERROR, () => {
       _interstitialLoaded = false;
       _interstitialAd = null;
+      if (_interstitialRetries < 3) {
+        _interstitialRetries += 1;
+        _interstitialRetryTimer = setTimeout(() => {
+          preloadAfterGameInterstitial().catch(() => {});
+        }, 15000);
+      }
     });
     ad.addAdEventListener(mod.AdEventType.CLOSED, () => {
       _interstitialLoaded = false;
       _interstitialAd = null;
+      _interstitialRetries = 0;
       preloadAfterGameInterstitial().catch(() => {});
     });
     _interstitialAd = ad;

@@ -40,6 +40,7 @@ import StreakRewardModal from '../../components/StreakRewardModal';
 import { fetchAllPlatformPlayers, clearLegacyDeviceCache } from '../../utils/platformPlayers';
 import AdBanner from '../../components/AdBanner';
 import NativeAdCard from '../../components/NativeAdCard';
+import { preloadAfterGameInterstitial } from '../../services/admob';
 import { checkAndTriggerVp5Notification } from '../../utils/vpNotification';
 import { resolveAvatarSource } from '../../utils/avatarPresets';
 import { TELEGRAM_COMMUNITY_LINK, WHATSAPP_COMMUNITY_LINK } from '../../config/appConfig';
@@ -546,8 +547,8 @@ export default function HomeScreen({ navigation }) {
           return {
             id: r.uid || r.id || `lb_${index}`,
             uid: r.uid || r.id,
-            name: r.displayName || r.name || r.username || 'Player',
-            displayName: r.displayName || r.name || r.username || 'Player',
+            name: r.username || r.displayName || r.name || 'Player',
+            displayName: r.username || r.displayName || r.name || 'Player',
             username: r.username || r.displayName || 'Player',
             avatar: r.avatar || r.avatarUrl || null,
             plays,
@@ -579,6 +580,7 @@ export default function HomeScreen({ navigation }) {
 
   useEffect(() => {
     clearLegacyDeviceCache().catch(() => {});
+    preloadAfterGameInterstitial().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -757,7 +759,7 @@ export default function HomeScreen({ navigation }) {
   // notification the user opened is marked/read consistently.
   useEffect(() => onNotificationOpen(() => loadNotifications()), [loadNotifications]);
 
-  const displayName = userProfile?.username || userProfile?.displayName || userProfile?.name || state.name || 'Gamer';
+  const displayName = userProfile?.username || 'Gamer';
 
   useEffect(() => {
     const currentName = userProfile?.username || userProfile?.displayName || userProfile?.name;

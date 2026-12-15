@@ -11,7 +11,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { AVATAR_PRESETS, resolveAvatarSource } from '../../utils/avatarPresets';
 
 export default function EditProfileScreen({ navigation }) {
-  const { userProfile, updateProfileData } = useAuth();
+  const { userProfile, updateProfileData, refreshProfile } = useAuth();
   const { theme, isDark } = useTheme();
 
   const currentAvatar = userProfile?.avatar || AVATAR_PRESETS[0].uri;
@@ -24,7 +24,22 @@ export default function EditProfileScreen({ navigation }) {
   const sanitizeUsername = (text) => text.toLowerCase().replace(/[^a-z0-9]/g, '');
   const [selectedAvatar, setSelectedAvatar] = useState(initialAvatar);
   const [fullName, setFullName] = useState(userProfile?.fullName || userProfile?.displayName || userProfile?.name || '');
-  const [username, setUsername] = useState(sanitizeUsername(userProfile?.username || userProfile?.name || ''));
+  const [username, setUsername] = useState(sanitizeUsername(userProfile?.username || ''));
+  const hasEditedRef = useRef(false);
+
+  useEffect(() => {
+    refreshProfile?.().catch(() => { });
+  }, [refreshProfile]);
+
+  useEffect(() => {
+    if (hasEditedRef.current) return;
+    if (userProfile?.fullName || userProfile?.displayName) {
+      setFullName(userProfile.fullName || userProfile.displayName || '');
+    }
+    if (userProfile?.username) {
+      setUsername(sanitizeUsername(userProfile.username));
+    }
+  }, [userProfile?.fullName, userProfile?.displayName, userProfile?.username]);
   const [bio, setBio] = useState(userProfile?.bio || '');
   const [loading, setLoading] = useState(false);
   const [usernameTaken, setUsernameTaken] = useState(false);
@@ -236,7 +251,10 @@ export default function EditProfileScreen({ navigation }) {
             <TextInput
               style={[styles.textInput, { color: theme.textPrimary }]}
               value={fullName}
-              onChangeText={setFullName}
+              onChangeText={(text) => {
+                hasEditedRef.current = true;
+                setFullName(text);
+              }}
               placeholder="Enter your full name"
               placeholderTextColor={theme.textMuted}
               autoCapitalize="words"
@@ -251,7 +269,10 @@ export default function EditProfileScreen({ navigation }) {
             <TextInput
               style={[styles.textInput, { color: theme.textPrimary }]}
               value={username}
-              onChangeText={(text) => setUsername(sanitizeUsername(text))}
+              onChangeText={(text) => {
+                hasEditedRef.current = true;
+                setUsername(sanitizeUsername(text));
+              }}
               placeholder="Enter your username"
               placeholderTextColor={theme.textMuted}
               autoCapitalize="none"
