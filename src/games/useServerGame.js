@@ -25,7 +25,10 @@ export function useServerGame({ gameType, roomId, uid, options = {} }) {
   }, []);
 
   useEffect(() => {
-    if (!uid) { setError('Sign in to play.'); setStatus('error'); return; }
+    // Practice runs server-side against anonymous sessions (backend falls back
+    // to `practice_anon`), so no uid is required there. Live rooms still need
+    // an authenticated uid before a socket session may start.
+    if (!uid && roomId) { setError('Sign in to play.'); setStatus('error'); return; }
     let alive = true;
     let socket;
     let sessionId;
@@ -221,9 +224,25 @@ export function useServerGame({ gameType, roomId, uid, options = {} }) {
   }, []);
   const secondsRemaining = model.snapshot?.turnDeadline && model.snapshot?.status === 'playing'
     ? Math.max(0, Math.ceil((model.snapshot.turnDeadline - now - (model.snapshot.clockOffset || 0)) / 1000)) : null;
-  const canMove = status === 'playing' && secondsRemaining !== 0 && !pending && !transitioning && !model.queue.length && model.snapshot?.status === 'playing' && model.snapshot?.currentPlayerUid === uid;
+  // Resolve the viewer's seat uid from the snapshot. Live rooms match the
+  // signed-in uid; anonymous practice (uid null) resolves to the
+  // server-seated human via humanPlayerIndices / first non-bot seat, so
+  // canMove/move gating works without sign-in.
+  const resolvedUid = (() => {
+    const snap = model.snapshot;
+    if (!snap?.players?.length) return uid;
+    if (uid != null && snap.players.some((p) => p.uid === uid)) return uid;
+    const humanIdx = Array.isArray(snap.humanPlayerIndices) ? snap.humanPlayerIndices[0] : undefined;
+    if (humanIdx != null && snap.players[humanIdx]) return snap.players[humanIdx].uid;
+    if (!roomId) {
+      const nonBot = snap.players.find((p) => !String(p.uid || '').startsWith('bot_'));
+      if (nonBot) return nonBot.uid;
+    }
+    return uid;
+  })();
+  const canMove = status === 'playing' && secondsRemaining !== 0 && !pending && !transitioning && !model.queue.length && model.snapshot?.status === 'playing' && model.snapshot?.currentPlayerUid === resolvedUid;
   return {
-    ...model, sessionId: model.snapshot?.sessionId || roomId || null, secondsRemaining, chats, update: model.queue[0], status, error, pending, canMove, result,
+    ...model, sessionId: model.snapshot?.sessionId || roomId || null, secondsRemaining, chats, update: model.queue[0], status, error, pending, canMove, resolvedUid, result,
     complete,
     control: (action) => controller.current?.control(action),
     move: (moveData) => { if (canMove) controller.current?.move(moveData); },
