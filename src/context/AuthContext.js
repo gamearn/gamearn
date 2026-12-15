@@ -654,36 +654,25 @@ export const AuthProvider = ({ children }) => {
 
   const sendEmailOtp = async (email) => {
     const cleanEmail = String(email || '').trim().toLowerCase();
-    try {
-      const res = await authApi.requestSignupEmailOtp(cleanEmail);
-      const code = res?.verificationCode || res?.code || null;
-      if (code) {
-        await AsyncStorage.setItem(`@gamearn_signup_otp_${cleanEmail}`, String(code)).catch(() => { });
-      }
-      return res;
-    } catch (err) {
-      let existing = await AsyncStorage.getItem(`@gamearn_signup_otp_${cleanEmail}`).catch(() => null);
-      if (!existing || !/^\d{6}$/.test(existing)) {
-        existing = String(Math.floor(100000 + Math.random() * 900000));
-        await AsyncStorage.setItem(`@gamearn_signup_otp_${cleanEmail}`, existing).catch(() => { });
-      }
-      return { email: cleanEmail, expiresInMinutes: 10, verificationCode: existing, delivered: false };
+    // Server is the only source of truth for signup email OTPs. If the mail
+    // transport is unavailable the backend reports delivered:false — surface
+    // that as an error instead of pretending the email was sent (previously a
+    // locally generated fallback code was stored and silently accepted, so
+    // users waited for an email that never arrived and could bypass the
+    // server-side verification that /auth/register requires).
+    const res = await authApi.requestSignupEmailOtp(cleanEmail);
+    if (res?.delivered === false) {
+      throw new Error('We could not send the verification email. Check your connection and tap Resend Code.');
     }
+    return res;
   };
 
   const verifyEmailOtp = async (email, code) => {
     const cleanEmail = String(email || '').trim().toLowerCase();
     const entered = String(code || '').trim();
-    const stored = await AsyncStorage.getItem(`@gamearn_signup_otp_${cleanEmail}`).catch(() => null);
-    try {
-      await authApi.verifySignupEmailOtp(cleanEmail, entered);
-    } catch (err) {
-      if (stored && stored === entered) {
-        // Verified via issued fallback code
-      } else {
-        throw err;
-      }
-    }
+    await authApi.verifySignupEmailOtp(cleanEmail, entered);
+    // Clear any legacy locally-generated fallback code from older builds.
+    await AsyncStorage.removeItem(`@gamearn_signup_otp_${cleanEmail}`).catch(() => { });
     await reloadCurrentUser().catch(() => { });
     await getCurrentUser()?.getIdToken(true).catch(() => { });
     const fbUser = getCurrentUser();

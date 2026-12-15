@@ -98,10 +98,10 @@ export default function EmailVerificationScreen({ route, navigation }) {
   };
 
   const handleResend = async () => {
-    setTimer(119);
     setError('');
     try {
       await sendEmailOtp(email);
+      setTimer(119);
     } catch (e) {
       setError(e.message || 'Could not resend the code. Try again.');
     }
