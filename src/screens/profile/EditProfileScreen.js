@@ -296,7 +296,7 @@ export default function EditProfileScreen({ navigation }) {
               <Text style={[styles.hintText, { color: theme.textMuted }]}>Checking username availability...</Text>
             ) : usernameTaken ? (
               <Text style={[styles.hintText, { color: '#EF4444', fontWeight: '700' }]}>
-                This username already exists. Please input another username.
+                Not available — This username already exists. Please input another username.
               </Text>
             ) : (
               <Text style={styles.availableText}>Username is available!</Text>
@@ -330,6 +330,7 @@ export default function EditProfileScreen({ navigation }) {
           title="Save Changes"
           onPress={handleSaveChanges}
           loading={loading}
+          disabled={loading || usernameTaken || checkingUsername}
           variant="primary"
           style={styles.saveBtn}
         />
