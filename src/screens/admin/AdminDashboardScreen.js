@@ -606,8 +606,8 @@ export default function AdminDashboardScreen({ navigation }) {
               .slice(0, 3)
               .map((r, idx) => ({
                 uid: r.uid || r.id,
-                name: r.displayName || r.name || r.username || 'Player',
-                displayName: r.displayName || r.name || r.username || 'Player',
+                name: r.username || r.displayName || r.name || 'Player',
+                displayName: r.username || r.displayName || r.name || 'Player',
                 username: r.username || r.displayName || 'Player',
                 avatar: r.avatar || r.avatarUrl || null,
                 plays: Number(r.periodPlays !== undefined ? r.periodPlays : (r.plays ?? 0)),

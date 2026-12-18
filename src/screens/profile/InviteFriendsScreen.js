@@ -409,26 +409,27 @@ export default function InviteFriendsScreen({ navigation }) {
       'featured GAMEARN';
     const tourId = refItem?.activeTournamentId || featuredTournament?.id || undefined;
     try {
-      await referral.ping({
+      const pingRes = await referral.ping({
         refereeUids: [targetUid],
         type: mappedType,
         ...(mappedType === 'tournament' ? { tournamentId: tourId, tournamentName: tourName } : {}),
       });
       const friendLabel = refItem.name || refItem.username || 'your friend';
+      const pushNote = pingRes?.delivered === 0 ? '\n\n(In-app notification sent; push requires notifications enabled on their device.)' : '';
       if (mappedType === 'streak') {
         Alert.alert(
-          'Streak Ping Sent! 🔥',
-          `${friendLabel} was notified: "${userName} is reminding you to keep your daily streak alive on GAMEARN!"`
+          'Daily Streak Reminder Sent! 🔥',
+          `${friendLabel} was notified: "${userName} is reminding you to keep your daily streak alive on GAMEARN!"${pushNote}`
         );
       } else if (mappedType === 'tournament') {
         Alert.alert(
-          'Tournament Ping Sent! 🏆',
-          `${friendLabel} was invited to check out the ${tourName} tournament on GAMEARN!`
+          'Tournament Reminder Sent! 🏆',
+          `${friendLabel} was notified about the ${tourName} tournament on GAMEARN!${pushNote}`
         );
       } else {
         Alert.alert(
-          'Ping Sent',
-          `Sent a ${pingType} reminder to ${friendLabel}.`
+          'Game Challenge Reminder Sent! 🎮',
+          `${friendLabel} was notified: "${userName} is inviting you to jump into a Challenge match on GAMEARN!"${pushNote}`
         );
       }
       fetchReferrals();

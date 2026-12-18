@@ -62,8 +62,8 @@ export default function GameSectionScreen({ route, navigation }) {
           return {
             id: r.uid || r.id || `lb_${index}`,
             uid: r.uid || r.id,
-            name: r.displayName || r.name || r.username || 'Player',
-            displayName: r.displayName || r.name || r.username || 'Player',
+            name: r.username || r.displayName || r.name || 'Player',
+            displayName: r.username || r.displayName || r.name || 'Player',
             username: r.username || r.displayName || 'Player',
             avatar: r.avatar || r.avatarUrl || null,
             plays,

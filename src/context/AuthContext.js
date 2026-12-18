@@ -950,11 +950,16 @@ export const AuthProvider = ({ children }) => {
       ...(updates.welcomeCommunityPlatform !== undefined ? { welcomeCommunityPlatform: updates.welcomeCommunityPlatform } : {}),
     };
 
-    if (Object.keys(backendPayload).length > 0 && backendReady && authApi?.updateProfile) {
+    if (Object.keys(backendPayload).length > 0 && (backendReady || getCurrentUser()) && authApi?.updateProfile) {
       try {
         await authApi.updateProfile(backendPayload);
       } catch (err) {
-        if (err?.statusCode === 409 || /already exists|already taken/i.test(err?.message || '')) {
+        if (
+          err?.statusCode === 409 ||
+          /already exists|already taken/i.test(err?.message || '') ||
+          updates.username !== undefined ||
+          updates.fullName !== undefined
+        ) {
           throw err;
         }
         if (!err?.message?.includes('No fields to update') && !err?.message?.includes('timed out')) {
