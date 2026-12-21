@@ -494,8 +494,6 @@ export default function LudoScreen({
             activeColorIdx={activeColorIdx}
             fadeForPieceMove={Boolean(viewModel?.isMyTurn && viewModel?.diceRolled && selectedValue != null && !effectiveRolling)}
             onPress={canRoll ? handleRoll : undefined}
-            isBotRoll={Boolean(!viewModel?.isMyTurn)}
-            rollerName={viewModel?.botName || viewModel?.players?.[viewModel?.currentPlayerIndex]?.name || 'Oba 👑'}
           />
         </View>
 
