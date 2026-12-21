@@ -226,7 +226,7 @@ export default function HomeScreen({ navigation }) {
       setClaimedWinners(nextClaimedMap);
       await AsyncStorage.setItem('@gamearn_claimed_winners', JSON.stringify(nextClaimedMap)).catch(() => { });
 
-      // 3. Update winnersList state and @gamearn_winners_cache so it reflects 'claimed' immediately
+      // 3. Update winnersList state so it reflects 'claimed' immediately (no local winners cache)
       setWinnersList((prev) => {
         const updated = (prev || []).map((w) => {
           if (getWinnerKey(w) === key || (`${w.period}_${w.rank}` === altKey && (!w.uid || w.uid === winner.uid))) {
@@ -234,7 +234,7 @@ export default function HomeScreen({ navigation }) {
           }
           return w;
         });
-        AsyncStorage.setItem('@gamearn_winners_cache', JSON.stringify(updated)).catch(() => { });
+        // AsyncStorage.setItem('@gamearn_winners_cache', JSON.stringify(updated)).catch(() => { });
         return updated;
       });
 
@@ -1188,43 +1188,46 @@ export default function HomeScreen({ navigation }) {
       return d.getFullYear() === now.getFullYear();
     };
 
-    let periodWinners = [];
-    if (winnersPeriod === 'Daily') {
-      periodWinners = (winnersList || []).filter((w) => w.period === 'Daily' && isWinnerToday(w));
-    } else if (winnersPeriod === 'Weekly') {
-      periodWinners = (winnersList || []).filter((w) => (w.period === 'Weekly' && isWinnerThisWeek(w)) || (w.period === 'Daily' && isWinnerThisWeek(w) && !isWinnerToday(w)) || (w.period === 'Weekly'));
-    } else if (winnersPeriod === 'Monthly') {
-      periodWinners = (winnersList || []).filter((w) => (w.period === 'Monthly' && isWinnerThisMonth(w)) || (['Daily', 'Weekly'].includes(w.period) && isWinnerThisMonth(w) && !isWinnerToday(w)) || (w.period === 'Monthly'));
-    } else if (winnersPeriod === 'Yearly') {
-      periodWinners = (winnersList || []).filter((w) => (w.period === 'Yearly' && isWinnerThisYear(w)) || (['Daily', 'Weekly', 'Monthly'].includes(w.period) && isWinnerThisYear(w) && !isWinnerToday(w)) || (w.period === 'Yearly'));
-    }
-    const seenUids = new Set();
-    const dedupedWinners = [];
-    for (const w of periodWinners) {
-      const uKey = `${w.uid}_${w.rank}`;
-      if (!seenUids.has(uKey)) {
-        seenUids.add(uKey);
-        dedupedWinners.push(w);
-      }
-    }
-    periodWinners = dedupedWinners.sort((a, b) => a.rank - b.rank);
-
     const getPeriodDateLabel = (p) => {
       const now = new Date();
       const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
       const fullMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
       if (p === 'Daily') {
-        return `${now.getDate()} ${shortMonths[now.getMonth()]} ${now.getFullYear()}`;
+        const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+        return `${yesterday.getUTCDate()} ${shortMonths[yesterday.getUTCMonth()]} ${yesterday.getUTCFullYear()}`;
       }
       if (p === 'Weekly') {
-        const weekNum = Math.ceil(now.getDate() / 7);
-        return `Wk ${weekNum}, ${shortMonths[now.getMonth()]} ${now.getFullYear()}`;
+        const prevWeek = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 7));
+        return `Wk ${Math.ceil(prevWeek.getUTCDate() / 7)}, ${shortMonths[prevWeek.getUTCMonth()]} ${prevWeek.getUTCFullYear()}`;
       }
       if (p === 'Monthly') {
-        return `${fullMonths[now.getMonth()]} ${now.getFullYear()}`;
+        const prevMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+        return `${fullMonths[prevMonth.getUTCMonth()]} ${prevMonth.getUTCFullYear()}`;
       }
-      return `${now.getFullYear()}`;
+      return `${now.getUTCFullYear() - 1}`;
     };
+
+    const targetLabel = getPeriodDateLabel(winnersPeriod);
+    let periodWinners = [];
+    if (winnersPeriod === 'Daily') {
+      periodWinners = (winnersList || []).filter((w) => w.period === 'Daily' && ((w.periodDate || w.period_date) === targetLabel || isWinnerToday(w)));
+    } else if (winnersPeriod === 'Weekly') {
+      periodWinners = (winnersList || []).filter((w) => w.period === 'Weekly' && ((w.periodDate || w.period_date) === targetLabel || isWinnerThisWeek(w)));
+    } else if (winnersPeriod === 'Monthly') {
+      periodWinners = (winnersList || []).filter((w) => w.period === 'Monthly' && ((w.periodDate || w.period_date) === targetLabel || isWinnerThisMonth(w)));
+    } else if (winnersPeriod === 'Yearly') {
+      periodWinners = (winnersList || []).filter((w) => w.period === 'Yearly' && ((w.periodDate || w.period_date) === targetLabel || isWinnerThisYear(w)));
+    }
+    const seenRanks = new Set();
+    const dedupedWinners = [];
+    for (const w of periodWinners) {
+      const rKey = `${w.period}_${w.rank}`;
+      if (!seenRanks.has(rKey)) {
+        seenRanks.add(rKey);
+        dedupedWinners.push(w);
+      }
+    }
+    periodWinners = dedupedWinners.sort((a, b) => a.rank - b.rank);
 
     return (
       <View

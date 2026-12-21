@@ -127,12 +127,13 @@ export default function AdminDashboardScreen({ navigation }) {
   const [deletingTournamentId, setDeletingTournamentId] = useState(null);
   const [winnersData, setWinnersData] = useState({
     winners: [],
-    candidates: initialPlayersList,
+    candidates: [],
+    periodLabels: null,
     topByPeriod: {
-      Daily: initialTop3ByGp,
-      Weekly: initialTop3ByGp,
-      Monthly: initialTop3ByGp,
-      Yearly: initialTop3ByGp,
+      Daily: [],
+      Weekly: [],
+      Monthly: [],
+      Yearly: [],
     },
   });
   const [awardPeriod, setAwardPeriod] = useState('Daily');
@@ -557,114 +558,74 @@ export default function AdminDashboardScreen({ navigation }) {
         setTournamentsData({ count: merged.length, tournaments: merged });
       } else if (tab === 'winners') {
         const deletedUidsSet = await getDeletedPlatformUidsSet();
-        const [mirror, wRes] = await Promise.all([
-          gatherUserDashboardMirror(),
-          withFastTimeout(admin.leaderboardWinners(), 3500, null),
-        ]);
+        const wRes = await admin.leaderboardWinners();
         const serverW = wRes?.data || wRes || {};
-        const wMap = new Map();
-        mirror.cachedWinners.forEach((item) => {
-          if (item && item.period && item.rank && (!item.uid || !deletedUidsSet.has(item.uid))) wMap.set(`${item.period}:${item.rank}`, item);
-        });
-        (Array.isArray(serverW.winners) ? serverW.winners : []).forEach((item) => {
-          if (item && item.period && item.rank && (!item.uid || !deletedUidsSet.has(item.uid))) wMap.set(`${item.period}:${item.rank}`, item);
-        });
-        const mergedWinners = Array.from(wMap.values()).sort((a, b) => a.rank - b.rank);
 
-        const candMap = new Map();
-        mirror.allPlayers.filter((p) => !deletedUidsSet.has(p.uid)).forEach((p) => candMap.set(p.uid, { ...p }));
-        (Array.isArray(serverW.candidates) ? serverW.candidates : []).forEach((u) => {
-          if (!u?.uid || deletedUidsSet.has(u.uid)) return;
-          const prev = candMap.get(u.uid) || {};
-          const cP = Math.max(Number(u.plays ?? 0), Number(prev.plays ?? 0));
-          const cW = Math.max(Number(u.wins ?? 0), Number(prev.wins ?? 0));
-          const calculatedCandidateGp = cP > 0
-            ? Math.min(100, Math.max(0, Math.round(100 * (0.75 * Math.min(1, cW / cP) + 0.25 * Math.min(1, Math.log10(cP + 1) / 3)))))
-            : 0;
-          candMap.set(u.uid, {
-            ...prev,
+        const normalizeServerWinner = (item) => ({
+          id: item.id,
+          period: item.period,
+          rank: Number(item.rank),
+          uid: item.uid,
+          name: item.player_name || item.name || item.username || 'Player',
+          displayName: item.player_name || item.displayName || item.name || 'Player',
+          username: item.username || item.player_name || item.name || 'Player',
+          avatar: item.player_avatar || item.avatar || null,
+          reward: item.reward_text || item.reward || `${Number(item.reward_vp ?? item.rewardVp ?? 0)} VP`,
+          rewardVp: Number(item.reward_vp ?? item.rewardVp ?? 0),
+          gp: Number(item.gp ?? 0),
+          plays: Number(item.plays ?? 0),
+          wins: Number(item.wins ?? 0),
+          periodDate: item.period_date || item.periodDate || '',
+          createdAt: item.created_at || item.createdAt || null,
+        });
+
+        const serverWinners = (Array.isArray(serverW.winners) ? serverW.winners : [])
+          .filter((item) => item && item.period && item.rank && (!item.uid || !deletedUidsSet.has(item.uid)))
+          .map(normalizeServerWinner);
+
+        const serverCandidates = (Array.isArray(serverW.candidates) ? serverW.candidates : [])
+          .filter((u) => u?.uid && !deletedUidsSet.has(u.uid))
+          .map((u) => ({
             uid: u.uid,
-            displayName: u.displayName || u.name || prev.displayName || 'Player',
-            username: u.username || prev.username || 'Player',
-            avatar: u.avatar || u.avatarUrl || prev.avatar || null,
-            gp: calculatedCandidateGp,
-            plays: cP,
-            wins: cW,
-            vp: Math.max(Number(u.vp ?? u.valuePoints ?? 0), Number(prev.vp ?? 0)),
-          });
-        });
+            name: u.username || u.displayName || u.name || 'Player',
+            displayName: u.username || u.displayName || u.name || 'Player',
+            username: u.username || u.displayName || 'Player',
+            avatar: u.avatar || u.avatarUrl || null,
+            gp: Number(u.gp ?? 0),
+            plays: Number(u.plays ?? 0),
+            wins: Number(u.wins ?? 0),
+            vp: Number(u.vp ?? u.valuePoints ?? 0),
+          }));
 
-        const allCandidates = Array.from(candMap.values())
-          .filter((c) => !deletedUidsSet.has(c.uid))
-          .sort((a, b) => (b.gp - a.gp) || (b.wins - a.wins) || (b.plays - a.plays));
-
-        const buildPeriodTop3 = (lbRows, serverList, periodName) => {
-          const rawLb = Array.isArray(lbRows) ? lbRows : (lbRows?.data || []);
-          if (rawLb.length > 0) {
-            return rawLb
-              .filter((r) => r?.uid && !deletedUidsSet.has(r.uid))
-              .slice(0, 3)
-              .map((r, idx) => ({
-                uid: r.uid || r.id,
-                name: r.username || r.displayName || r.name || 'Player',
-                displayName: r.username || r.displayName || r.name || 'Player',
-                username: r.username || r.displayName || 'Player',
-                avatar: r.avatar || r.avatarUrl || null,
-                plays: Number(r.periodPlays !== undefined ? r.periodPlays : (r.plays ?? 0)),
-                wins: Number(r.periodWins !== undefined ? r.periodWins : (r.wins ?? 0)),
-                careerPlays: Number(r.careerPlays ?? r.totalPlays ?? r.plays ?? 0),
-                careerWins: Number(r.careerWins ?? r.totalWins ?? r.wins ?? 0),
-                gp: Number(r.gp ?? 0),
-                rank: idx + 1,
-              }));
-          }
-
-          const isDaily = periodName === 'Daily';
-          const isWeekly = periodName === 'Weekly';
-          const isMonthly = periodName === 'Monthly';
-          const periodMap = new Map();
-          allCandidates.forEach((c) => {
-            const pPlays = isDaily ? (c.dailyPlays ?? 0) : isWeekly ? (c.weeklyPlays ?? 0) : isMonthly ? (c.monthlyPlays ?? 0) : (c.careerPlays ?? c.plays ?? 0);
-            const pWins = isDaily ? (c.dailyWins ?? 0) : isWeekly ? (c.weeklyWins ?? 0) : isMonthly ? (c.monthlyWins ?? 0) : (c.careerWins ?? c.wins ?? 0);
-            periodMap.set(c.uid, {
-              ...c,
-              plays: pPlays,
-              wins: pWins,
-            });
-          });
-          if (Array.isArray(serverList)) {
-            serverList.forEach((r) => {
-              const uid = r?.uid || r?.id;
-              if (!uid || deletedUidsSet.has(uid)) return;
-              const existing = periodMap.get(uid) || {};
-              periodMap.set(uid, {
-                ...existing,
-                uid,
-                displayName: r.displayName || r.name || existing.displayName || 'Player',
-                username: r.username || existing.username || 'Player',
-                gp: Number(r.gp ?? existing.gp ?? 0),
-                plays: Number(r.plays !== undefined ? r.plays : (existing.plays ?? 0)),
-                wins: Number(r.wins !== undefined ? r.wins : (existing.wins ?? 0)),
-              });
-            });
-          }
-          return Array.from(periodMap.values())
-            .sort((a, b) => (b.plays - a.plays) || (b.wins - a.wins) || (b.gp - a.gp))
+        const normalizeTopList = (arr) =>
+          (Array.isArray(arr) ? arr : [])
+            .filter((r) => r?.uid && !deletedUidsSet.has(r.uid))
             .slice(0, 3)
-            .map((c, idx) => ({ ...c, rank: idx + 1 }));
-        };
-
-        const topByPeriod = {
-          Daily: buildPeriodTop3(mirror.dailyLb, serverW.topByPeriod?.Daily, 'Daily'),
-          Weekly: buildPeriodTop3(mirror.weeklyLb, serverW.topByPeriod?.Weekly, 'Weekly'),
-          Monthly: buildPeriodTop3(mirror.monthlyLb, serverW.topByPeriod?.Monthly, 'Monthly'),
-          Yearly: buildPeriodTop3(mirror.yearlyLb, serverW.topByPeriod?.Yearly, 'Yearly'),
-        };
+            .map((r, idx) => ({
+              uid: r.uid,
+              name: r.username || r.displayName || r.name || 'Player',
+              displayName: r.username || r.displayName || r.name || 'Player',
+              username: r.username || r.displayName || 'Player',
+              avatar: r.avatar || r.avatarUrl || null,
+              plays: Number(r.plays ?? 0),
+              wins: Number(r.wins ?? 0),
+              careerPlays: Number(r.careerPlays ?? r.plays ?? 0),
+              careerWins: Number(r.careerWins ?? r.wins ?? 0),
+              gp: Number(r.gp ?? 0),
+              periodDate: r.periodDate || '',
+              rank: idx + 1,
+            }));
 
         setWinnersData({
-          winners: mergedWinners,
-          candidates: allCandidates,
-          topByPeriod,
+          winners: serverWinners,
+          candidates: serverCandidates,
+          periodLabels: serverW.periodLabels || null,
+          topByPeriod: {
+            Daily: normalizeTopList(serverW.topByPeriod?.Daily),
+            Weekly: normalizeTopList(serverW.topByPeriod?.Weekly),
+            Monthly: normalizeTopList(serverW.topByPeriod?.Monthly),
+            Yearly: normalizeTopList(serverW.topByPeriod?.Yearly),
+          },
         });
       } else if (tab === 'users') {
         const [mirror, uRes] = await Promise.all([
@@ -896,13 +857,25 @@ export default function AdminDashboardScreen({ navigation }) {
 
 
   const getPeriodDateString = (p) => {
+    if (winnersData?.periodLabels?.[p]) {
+      return winnersData.periodLabels[p];
+    }
     const now = new Date();
     const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const fullMonths = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    if (p === 'Daily') return `${now.getDate()} ${shortMonths[now.getMonth()]} ${now.getFullYear()}`;
-    if (p === 'Weekly') return `Wk ${Math.ceil(now.getDate() / 7)}, ${shortMonths[now.getMonth()]} ${now.getFullYear()}`;
-    if (p === 'Monthly') return `${fullMonths[now.getMonth()]} ${now.getFullYear()}`;
-    return `${now.getFullYear()}`;
+    if (p === 'Daily') {
+      const yesterday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1));
+      return `${yesterday.getUTCDate()} ${shortMonths[yesterday.getUTCMonth()]} ${yesterday.getUTCFullYear()}`;
+    }
+    if (p === 'Weekly') {
+      const prevWeek = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 7));
+      return `Wk ${Math.ceil(prevWeek.getUTCDate() / 7)}, ${shortMonths[prevWeek.getUTCMonth()]} ${prevWeek.getUTCFullYear()}`;
+    }
+    if (p === 'Monthly') {
+      const prevMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+      return `${fullMonths[prevMonth.getUTCMonth()]} ${prevMonth.getUTCFullYear()}`;
+    }
+    return `${now.getUTCFullYear() - 1}`;
   };
 
   const assignVpToWinner = async ({ period, rank, uid, playerName, vpValue, gp, plays, wins, avatar, periodDate }) => {
@@ -928,6 +901,10 @@ export default function AdminDashboardScreen({ navigation }) {
           rank,
           uid: cleanUid,
           playerName: playerName || undefined,
+          playerAvatar: avatar || undefined,
+          gp: gp != null ? Number(gp) : undefined,
+          plays: plays != null ? Number(plays) : undefined,
+          wins: wins != null ? Number(wins) : undefined,
           rewardText: cleanRewardText,
           rewardVp: numericVp,
           periodDate: resolvedDate,
@@ -964,49 +941,8 @@ export default function AdminDashboardScreen({ navigation }) {
         periodDate: resolvedDate,
       };
 
-      // Persist immediately in @gamearn_winners_cache so Dashboard Leaderboard Winners displays it in 0ms
-      try {
-        const raw = await AsyncStorage.getItem('@gamearn_winners_cache');
-        const list = raw ? JSON.parse(raw) : [];
-        const filtered = (Array.isArray(list) ? list : []).filter(
-          (w) => !(w.period === period && Number(w.rank) === Number(rank))
-        );
-        filtered.push(winnerEntry);
-        filtered.sort((a, b) => a.rank - b.rank);
-        await AsyncStorage.setItem('@gamearn_winners_cache', JSON.stringify(filtered));
-      } catch { }
-
-      // Also update local earned VP if awarded player is on this device
-      try {
-        const existingVpRaw = await AsyncStorage.getItem(`@gamearn_earned_vp_${cleanUid}`);
-        const baseVp = Math.max(Number(existingVpRaw || 0), 0);
-        await AsyncStorage.setItem(`@gamearn_earned_vp_${cleanUid}`, String(baseVp + numericVp));
-      } catch { }
-
-      // Dispatch local notification in AsyncStorage as well
-      try {
-        const notif = {
-          id: `winner_${period}_${rank}_${Date.now()}`,
-          type: 'leaderboard_winner',
-          title: `🏆 ${period} Leaderboard Rank #${rank} Winner!`,
-          message: `Congratulations ${winnerEntry.name}! You have been awarded +${numericVp} VP on the ${period} Leaderboard (${resolvedDate}).`,
-          createdAt: Date.now(),
-          read: false,
-        };
-        const rawAll = await AsyncStorage.getItem('@gamearn_notifications_all');
-        const listAll = rawAll ? JSON.parse(rawAll) : [];
-        listAll.unshift(notif);
-        await AsyncStorage.setItem('@gamearn_notifications_all', JSON.stringify(listAll.slice(0, 50)));
-      } catch { }
-
-      setWinnersData((prev) => {
-        const prevList = Array.isArray(prev?.winners) ? prev.winners : [];
-        const nextList = prevList
-          .filter((w) => !(w.period === period && Number(w.rank) === Number(rank)))
-          .concat([winnerEntry])
-          .sort((a, b) => a.rank - b.rank);
-        return { ...prev, winners: nextList };
-      });
+      // Local storage winners cache disabled — all winner records come strictly from the live server.
+      await loadTab('winners').catch(() => {});
 
       setUsers((prev) => {
         const prevList = Array.isArray(prev?.users) ? prev.users : [];
@@ -1069,16 +1005,9 @@ export default function AdminDashboardScreen({ navigation }) {
           onPress: async () => {
             try {
               if (w.id && !String(w.id).includes('_')) {
-                await admin.deleteLeaderboardWinner(w.id).catch(() => { });
+                await admin.deleteLeaderboardWinner(w.id);
               }
-              try {
-                const raw = await AsyncStorage.getItem('@gamearn_winners_cache');
-                const list = raw ? JSON.parse(raw) : [];
-                const next = (Array.isArray(list) ? list : []).filter(
-                  (item) => !(item.period === w.period && Number(item.rank) === Number(w.rank))
-                );
-                await AsyncStorage.setItem('@gamearn_winners_cache', JSON.stringify(next));
-              } catch { }
+              await loadTab('winners').catch(() => {});
               setWinnersData((prev) => ({
                 ...prev,
                 winners: (prev?.winners || []).filter(
@@ -1428,38 +1357,33 @@ export default function AdminDashboardScreen({ navigation }) {
 
   const renderWinners = () => {
     const winners = Array.isArray(winnersData?.winners) ? winnersData.winners : [];
-    const candidates = Array.isArray(winnersData?.candidates) && winnersData.candidates.length > 0
-      ? winnersData.candidates
-      : (Array.isArray(users?.users) && users.users.length > 0 ? users.users : initialPlayersList);
+    const candidates = Array.isArray(winnersData?.candidates) ? winnersData.candidates : [];
+    const targetDateLabel = getPeriodDateString(awardPeriod);
 
     let currentPeriodWinners = [];
     if (awardPeriod === 'Daily') {
-      currentPeriodWinners = winners.filter((w) => w.period === 'Daily' && isWinnerToday(w));
+      currentPeriodWinners = winners.filter((w) => w.period === 'Daily' && ((w.periodDate || w.period_date) === targetDateLabel || isWinnerToday(w)));
     } else if (awardPeriod === 'Weekly') {
-      currentPeriodWinners = winners.filter((w) => (w.period === 'Weekly' && isWinnerThisWeek(w)) || (w.period === 'Daily' && isWinnerThisWeek(w) && !isWinnerToday(w)) || (w.period === 'Weekly'));
+      currentPeriodWinners = winners.filter((w) => w.period === 'Weekly' && ((w.periodDate || w.period_date) === targetDateLabel || isWinnerThisWeek(w)));
     } else if (awardPeriod === 'Monthly') {
-      currentPeriodWinners = winners.filter((w) => (w.period === 'Monthly' && isWinnerThisMonth(w)) || (['Daily', 'Weekly'].includes(w.period) && isWinnerThisMonth(w) && !isWinnerToday(w)) || (w.period === 'Monthly'));
+      currentPeriodWinners = winners.filter((w) => w.period === 'Monthly' && ((w.periodDate || w.period_date) === targetDateLabel || isWinnerThisMonth(w)));
     } else if (awardPeriod === 'Yearly') {
-      currentPeriodWinners = winners.filter((w) => (w.period === 'Yearly' && isWinnerThisYear(w)) || (['Daily', 'Weekly', 'Monthly'].includes(w.period) && isWinnerThisYear(w) && !isWinnerToday(w)) || (w.period === 'Yearly'));
+      currentPeriodWinners = winners.filter((w) => w.period === 'Yearly' && ((w.periodDate || w.period_date) === targetDateLabel || isWinnerThisYear(w)));
     }
-    const seenUids = new Set();
+    const seenRanks = new Set();
     const dedupedWinners = [];
     for (const w of currentPeriodWinners) {
-      const uKey = `${w.uid}_${w.rank}`;
-      if (!seenUids.has(uKey)) {
-        seenUids.add(uKey);
+      const rKey = `${w.period}_${w.rank}`;
+      if (!seenRanks.has(rKey)) {
+        seenRanks.add(rKey);
         dedupedWinners.push(w);
       }
     }
     currentPeriodWinners = dedupedWinners.sort((a, b) => a.rank - b.rank);
 
-    const candidatePool = candidates.length > 0 ? candidates : initialPlayersList;
-    const sortedCandidatesByGp = [...candidatePool].sort(
-      (a, b) => (Number(b.gp || 0) - Number(a.gp || 0)) || (Number(b.wins || 0) - Number(a.wins || 0)) || (Number(b.plays || 0) - Number(a.plays || 0))
-    );
-    const periodTop3 = (winnersData?.topByPeriod?.[awardPeriod] && winnersData.topByPeriod[awardPeriod].length >= 3)
+    const periodTop3 = Array.isArray(winnersData?.topByPeriod?.[awardPeriod])
       ? winnersData.topByPeriod[awardPeriod]
-      : sortedCandidatesByGp.slice(0, 3).map((c, idx) => ({ ...c, rank: idx + 1 }));
+      : [];
 
     const presetVpAmounts = [10, 20, 25, 50, 100, 200, 500];
     const defaultVpByRank = { 1: 100, 2: 50, 3: 25 };
@@ -1517,12 +1441,12 @@ export default function AdminDashboardScreen({ navigation }) {
             </Text>
           </View>
           <Text style={[styles.muted, { color: theme.textSecondary, marginBottom: 10 }]}>
-            Automatically ranked by highest GP for {awardPeriod}. Tap a VP preset or Award button to assign their VP reward and publish to Leaderboard Winners.
+            Completed standings for {getPeriodDateString(awardPeriod)} fetched live from the server. Tap Award to reward 1st–3rd and publish to Leaderboard Winners.
           </Text>
 
           {periodTop3.length === 0 ? (
             <Text style={[styles.muted, { color: theme.textSecondary }]}>
-              No players found yet.
+              No players recorded completed matches during {getPeriodDateString(awardPeriod)}.
             </Text>
           ) : (
             periodTop3.map((player, idx) => {
