@@ -26,6 +26,16 @@ const ludoEngine = load('src/games/ludo/ludoGameEngine.js');
 const ludoAdapter = load('src/games/ludo/serverAdapter.js', {
   './ludoGameEngine': ludoEngine,
 });
+const ludoOffline = load('src/games/ludo/offlineEngine.js', {
+  './serverAdapter': ludoAdapter,
+});
+const memoryStorage = new Map();
+const botMercy = load('src/utils/botMercy.js', {
+  '@react-native-async-storage/async-storage': {
+    getItem: async (key) => (memoryStorage.has(key) ? memoryStorage.get(key) : null),
+    setItem: async (key, value) => { memoryStorage.set(key, String(value)); },
+  },
+});
 
 const players = [{ uid: 'first', displayName: 'First' }, { uid: 'second', displayName: 'Second' }];
 const snapshot = (extra = {}) => ({ players, board: Array(12).fill(4), stores: [0, 0], turnCount: 0, stateVersion: 0, currentPlayerUid: 'first', currentPlayerIndex: 0, status: 'playing', winner: null, ...extra });
@@ -750,6 +760,104 @@ test('LudoGameScreen practice runs locally with bots while live rooms stay serve
   assert.ok(code.includes('Math.random() * 6'));
   assert.ok(code.includes('offline_ludo_'));
   assert.ok(code.includes('session.move({ action: \'roll_dice\' })'));
+});
+
+test('Offline Ludo capture sends the opponent to the yard and finishes the capturing token', () => {
+  const p0Pieces = [
+    { position: 6, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 0 },
+    { position: -1, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 0 },
+  ];
+  const p1Pieces = [
+    { position: 10, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 2 },
+    { position: -1, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 2 },
+  ];
+  const snapshot = {
+    players: [
+      { uid: 'me', displayName: 'Me (You)', colorIdx: 0, pieces: p0Pieces },
+      { uid: 'bot_practice_1', displayName: 'Oba 👑', colorIdx: 2, pieces: p1Pieces },
+    ],
+    currentPlayerIndex: 0,
+    currentPlayerUid: 'me',
+    diceValues: [4],
+    diceRolled: true,
+    status: 'playing',
+    winner: null,
+    presentationEvents: [],
+    eventSequence: 0,
+  };
+
+  const next = ludoOffline.applyMoveToSnapshot(snapshot, 0, 4);
+  assert.equal(next.players[1].pieces[0].position, -1);
+  assert.equal(next.players[1].pieces[0].inHomeStretch, false);
+  assert.equal(next.players[1].pieces[0].completed, false);
+  assert.equal(next.players[0].pieces[0].inHomeStretch, true);
+  assert.equal(next.players[0].pieces[0].homePosition, 6);
+  assert.equal(next.players[0].pieces[0].completed, true);
+  assert.equal(next.status, 'playing');
+
+  // Same capture when the capturing token is the player's last unfinished token wins the match.
+  const winSnapshot = {
+    ...snapshot,
+    players: [
+      {
+        uid: 'me',
+        displayName: 'Me (You)',
+        colorIdx: 0,
+        pieces: [
+          { position: 6, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 0 },
+          { position: -1, inHomeStretch: true, homePosition: 6, completed: true, colorIdx: 0 },
+        ],
+      },
+      { uid: 'bot_practice_1', displayName: 'Oba 👑', colorIdx: 2, pieces: p1Pieces },
+    ],
+  };
+  const won = ludoOffline.applyMoveToSnapshot(winSnapshot, 0, 4);
+  assert.equal(won.status, 'completed');
+  assert.equal(won.winner, 'me');
+});
+
+test('Bot mercy activates after 2-3 offline losses and only ever selects legal moves', async () => {
+  assert.equal(botMercy.botMercyLevel(0), 0);
+  assert.equal(botMercy.botMercyLevel(1), 0);
+  assert.equal(botMercy.botMercyLevel(2), 1);
+  assert.equal(botMercy.botMercyLevel(5), 2);
+
+  assert.equal(await botMercy.recordBotMatchResult('ludo', 'u1', { isWinner: false }), 1);
+  assert.equal(await botMercy.recordBotMatchResult('ludo', 'u1', { isDraw: true }), 1);
+  assert.equal(await botMercy.recordBotMatchResult('ludo', 'u1', { isWinner: false }), 2);
+  assert.equal(await botMercy.getBotLossStreak('ludo', 'u1'), 2);
+  assert.equal(await botMercy.recordBotMatchResult('ludo', 'u1', { isWinner: true }), 0);
+
+  const players = [
+    {
+      uid: 'me',
+      pieces: [
+        { position: -1, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 0 },
+        { position: 8, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 0 },
+      ],
+    },
+    {
+      uid: 'bot_practice_1',
+      colorIdx: 2,
+      pieces: [
+        { position: 6, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 2 },
+        { position: 20, inHomeStretch: false, homePosition: 0, completed: false, colorIdx: 2 },
+      ],
+    },
+  ];
+  // Bot at 26 (its own start) rolling 4 can capture the human at 30, or make a plain move.
+  players[1].pieces[0].position = 26;
+  players[0].pieces[1].position = 30;
+  const moves = ludoOffline.computeLegalMovesForPlayer(players[1], 2, [4]);
+  assert.equal(moves.length, 2);
+  for (const level of [0, 1, 2]) {
+    for (let i = 0; i < 30; i++) {
+      const chosen = botMercy.chooseLudoBotMove(moves, players, 1, level);
+      assert.ok(moves.includes(chosen), 'mercy bot must never invent an illegal move');
+    }
+  }
+  const softer = botMercy.chooseLudoBotMove(moves, players, 1, 2);
+  assert.notEqual(softer.pieceId, 0, 'strong mercy avoids the capture when a weaker legal move exists');
 });
 
 test('AyoGameScreen practice uses the offline board while live rooms stay server-authoritative', () => {

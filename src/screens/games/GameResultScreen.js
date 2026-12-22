@@ -42,6 +42,7 @@ import {
   claimDailyStreakMilestone,
 } from '../../utils/recordGameStreak';
 import { checkAndTriggerVp5Notification } from '../../utils/vpNotification';
+import { recordBotMatchResult } from '../../utils/botMercy';
 import StreakRewardModal from '../../components/StreakRewardModal';
 import AdBanner from '../../components/AdBanner';
 import { preloadAfterGameInterstitial, showAfterGameInterstitial } from '../../services/admob';
@@ -49,7 +50,7 @@ import { preloadAfterGameInterstitial, showAfterGameInterstitial } from '../../s
 export default function GameResultScreen({ route, navigation }) {
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
-  const { userProfile, updateProfileData, refreshProfile } = useAuth();
+  const { user, userProfile, updateProfileData, refreshProfile } = useAuth();
 
   const {
     isWinner = true,
@@ -244,6 +245,9 @@ export default function GameResultScreen({ route, navigation }) {
           invalidatePlatformPlayersCache();
         }
         await recordPromise;
+        if (!serverConfirmed && gameId === 'ludo') {
+          await recordBotMatchResult('ludo', user?.uid || userProfile?.uid, { isWinner, isDraw });
+        }
         await refreshProfile().catch(() => { });
         if (['whot', 'ludo', 'ayo', 'draughts'].includes(statsKey)) {
           await showAfterGameInterstitial().catch(() => { });

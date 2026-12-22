@@ -5,118 +5,14 @@ import LudoScreen from '../../games/ludo/LudoScreen';
 import AdBanner from '../../components/AdBanner';
 import { useServerGame } from '../../games/useServerGame';
 import { useAuth } from '../../context/AuthContext';
-import { ludoViewModel, diceValueForMove, START_RING, SAFE_RING } from '../../games/ludo/serverAdapter';
+import { ludoViewModel, diceValueForMove } from '../../games/ludo/serverAdapter';
+import {
+  computeLegalMovesForPlayer,
+  applyMoveToSnapshot,
+} from '../../games/ludo/offlineEngine';
 import { setActiveMatch, clearActiveMatch } from '../../utils/activeMatch';
+import { getBotLossStreak, botMercyLevel, chooseLudoBotMove } from '../../utils/botMercy';
 import CoinTossModal from '../../components/CoinTossModal';
-
-function computeStepOutcome(piece, colorIdx, steps) {
-  if (!piece || piece.completed) return null;
-  const startPos = START_RING[colorIdx] ?? 0;
-  if (piece.position == null || piece.position < 0) {
-    if (steps === 6) {
-      return {
-        position: startPos,
-        inHomeStretch: false,
-        homePosition: 0,
-        completed: false,
-        colorIdx,
-        action: 'enter',
-      };
-    }
-    return null;
-  }
-  if (piece.inHomeStretch) {
-    const nextHome = (piece.homePosition || 1) + steps;
-    if (nextHome > 6) return null;
-    return {
-      position: piece.position,
-      inHomeStretch: nextHome < 6,
-      homePosition: nextHome,
-      completed: nextHome === 6,
-      colorIdx,
-      action: nextHome === 6 ? 'home' : 'advance',
-    };
-  }
-  const dist = (piece.position - startPos + 52) % 52;
-  const newDist = dist + steps;
-  if (newDist <= 50) {
-    return {
-      position: (startPos + newDist) % 52,
-      inHomeStretch: false,
-      homePosition: 0,
-      completed: false,
-      colorIdx,
-      action: 'advance',
-    };
-  }
-  const homePos = newDist - 50;
-  if (homePos > 6) return null;
-  return {
-    position: piece.position,
-    inHomeStretch: homePos < 6,
-    homePosition: homePos,
-    completed: homePos === 6,
-    colorIdx,
-    action: homePos === 6 ? 'home' : 'advance',
-  };
-}
-
-function buildMovementSteps(piece, colorIdx, steps) {
-  if (!piece || piece.completed) return [];
-  const startPos = START_RING[colorIdx] ?? 0;
-  if (piece.position == null || piece.position < 0) {
-    if (steps === 6) {
-      return [
-        {
-          position: startPos,
-          inHomeStretch: false,
-          homePosition: 0,
-          completed: false,
-          colorIdx,
-        },
-      ];
-    }
-    return [];
-  }
-  const progress = piece.inHomeStretch
-    ? 50 + (piece.homePosition || 1)
-    : (piece.position - startPos + 52) % 52;
-  return Array.from({ length: steps }, (_, idx) => {
-    const nextDist = progress + idx + 1;
-    const homePos = Math.max(0, nextDist - 50);
-    return {
-      position: homePos > 0 ? piece.position : (startPos + nextDist) % 52,
-      inHomeStretch: homePos > 0 && homePos < 6,
-      homePosition: homePos,
-      completed: homePos === 6,
-      colorIdx,
-    };
-  });
-}
-
-function computeLegalMovesForPlayer(player, colorIdx, diceValues) {
-  if (!player || !Array.isArray(player.pieces) || !Array.isArray(diceValues) || !diceValues.length) {
-    return [];
-  }
-  const candidateValues = [...new Set([
-    ...diceValues,
-    ...(diceValues.length === 2 ? [diceValues[0] + diceValues[1]] : []),
-  ])];
-  const moves = [];
-  player.pieces.forEach((piece, pieceId) => {
-    candidateValues.forEach((val) => {
-      // Only a single 6 (not 3+3=6) can bring a piece out of the yard
-      if ((piece.position == null || piece.position < 0) && !diceValues.includes(6)) {
-        return;
-      }
-      const next = computeStepOutcome(piece, colorIdx, val);
-      if (next) {
-        moves.push({ pieceId, diceValue: val, next });
-      }
-    });
-  });
-  return moves;
-}
 
 export default function LudoGameScreen({ route, navigation }) {
   const { user, userProfile } = useAuth();
@@ -210,136 +106,23 @@ export default function LudoGameScreen({ route, navigation }) {
   }, [uid, myName, playerCount, tokenCount]);
 
   const [localState, setLocalState] = useState(() => createInitialLocalSnapshot());
+  const [botLossStreak, setBotLossStreak] = useState(0);
+  const mercyLevel = botMercyLevel(botLossStreak);
 
   useEffect(() => {
     setLocalState(createInitialLocalSnapshot());
   }, [createInitialLocalSnapshot, params.resetKey]);
 
-  const applyMoveToSnapshot = useCallback((prev, pieceId, usedValue) => {
-    const pIdx = prev.currentPlayerIndex || 0;
-    const currentPlayer = prev.players[pIdx];
-    if (!currentPlayer) return prev;
-    const colorIdx = currentPlayer.colorIdx ?? pIdx;
-    const piece = currentPlayer.pieces[pieceId];
-    const outcome = computeStepOutcome(piece, colorIdx, usedValue);
-    if (!outcome) return prev;
+  useEffect(() => {
+    if (multiplayer) return undefined;
+    let alive = true;
+    getBotLossStreak('ludo', user?.uid).then((streak) => {
+      if (alive) setBotLossStreak(streak);
+    });
+    return () => { alive = false; };
+  }, [multiplayer, user?.uid, params.resetKey]);
 
-    const stepFrames = buildMovementSteps(piece, colorIdx, usedValue);
-    const nextEventSeq = (prev.eventSequence || 0) + 1;
-    const nextPresentationEvents = [
-      ...(prev.presentationEvents || []).slice(-30),
-      {
-        id: nextEventSeq,
-        type: 'move',
-        playerUid: currentPlayer.uid,
-        pieceId,
-        beforePlayers: prev.players.map((pl) => ({
-          ...pl,
-          pieces: pl.pieces.map((pc) => ({ ...pc })),
-        })),
-        steps: stepFrames,
-      },
-    ];
 
-    const newPlayers = prev.players.map((pl) => ({
-      ...pl,
-      pieces: pl.pieces.map((pc) => ({ ...pc })),
-    }));
-
-    const movedPiece = {
-      position: outcome.position,
-      inHomeStretch: outcome.inHomeStretch,
-      homePosition: outcome.homePosition,
-      completed: outcome.completed,
-      colorIdx,
-    };
-    newPlayers[pIdx].pieces[pieceId] = movedPiece;
-
-    // Check captures on track: whenever a token meets an opponent token in the same box, opponent goes back to house!
-    let captured = false;
-    if (!movedPiece.inHomeStretch && movedPiece.position >= 0) {
-      newPlayers.forEach((otherPl, otherIdx) => {
-        if (otherIdx === pIdx) return;
-        otherPl.pieces.forEach((otherPc, otherPcIdx) => {
-          if (!otherPc.completed && !otherPc.inHomeStretch && otherPc.position === movedPiece.position) {
-            newPlayers[otherIdx].pieces[otherPcIdx] = {
-              ...otherPc,
-              position: -1,
-              inHomeStretch: false,
-              homePosition: 0,
-              completed: false,
-            };
-            captured = true;
-          }
-        });
-      });
-    }
-
-    // Check if current player won
-    const allHome = newPlayers[pIdx].pieces.every((pc) => pc.completed);
-    if (allHome) {
-      return {
-        ...prev,
-        players: newPlayers,
-        status: 'completed',
-        winner: currentPlayer.uid,
-        diceValues: [],
-        legalMoves: [],
-        legalPieceIds: [],
-        presentationEvents: nextPresentationEvents,
-        eventSequence: nextEventSeq,
-        lastAnimSteps: stepFrames.length,
-      };
-    }
-
-    // Consume dice value(s) from this single roll
-    let remainingDice = [...(prev.diceValues || [])];
-    const directIdx = remainingDice.indexOf(usedValue);
-    if (directIdx !== -1) {
-      remainingDice.splice(directIdx, 1);
-    } else if (remainingDice.length === 2 && remainingDice[0] + remainingDice[1] === usedValue) {
-      remainingDice = [];
-    } else {
-      remainingDice.shift();
-    }
-
-    if (remainingDice.length > 0) {
-      const nextLegal = computeLegalMovesForPlayer(newPlayers[pIdx], colorIdx, remainingDice);
-      if (nextLegal.length > 0) {
-        return {
-          ...prev,
-          players: newPlayers,
-          diceValues: remainingDice,
-          legalMoves: nextLegal,
-          legalPieceIds: [...new Set(nextLegal.map((m) => m.pieceId))],
-          mustPass: false,
-          lastBotAction: pIdx > 0 ? { action: outcome.action, capture: captured, diceValue: usedValue } : prev.lastBotAction,
-          presentationEvents: nextPresentationEvents,
-          eventSequence: nextEventSeq,
-          lastAnimSteps: stepFrames.length,
-        };
-      }
-    }
-
-    // Strictly 1 roll per turn: even if the player rolled a 6 or captured a token, advance to the next player clockwise!
-    const nextIdx = (pIdx + 1) % newPlayers.length;
-    return {
-      ...prev,
-      players: newPlayers,
-      currentPlayerIndex: nextIdx,
-      currentPlayerUid: newPlayers[nextIdx].uid,
-      diceRolled: false,
-      diceValues: [],
-      legalMoves: [],
-      legalPieceIds: [],
-      mustPass: false,
-      botPhase: nextIdx > 0 ? 'rolling' : null,
-      botName: nextIdx > 0 ? newPlayers[nextIdx].displayName : null,
-      presentationEvents: nextPresentationEvents,
-      eventSequence: nextEventSeq,
-      lastAnimSteps: stepFrames.length,
-    };
-  }, []);
 
   // Bot turn automation in local practice mode (waits for slow step-by-step token animation to complete)
   useEffect(() => {
@@ -365,7 +148,7 @@ export default function LudoGameScreen({ route, navigation }) {
           diceValues: roll,
           rolledDice: roll,
           botRoll: roll,
-          botName: botPlayer.displayName,
+          botName: mercyLevel > 0 ? `${botPlayer.displayName} (taking it easy)` : botPlayer.displayName,
           botPhase: 'rolled',
           legalMoves: moves,
           legalPieceIds: [...new Set(moves.map((m) => m.pieceId))],
@@ -402,15 +185,15 @@ export default function LudoGameScreen({ route, navigation }) {
       setLocalState((prev) => {
         const moves = prev.legalMoves || [];
         if (!moves.length) return prev;
-        // Prefer entering from yard on 6, then finishing home, then moving furthest
-        const enterMove = moves.find((m) => m.next?.action === 'enter');
-        const homeMove = moves.find((m) => m.next?.action === 'home');
-        const chosen = enterMove || homeMove || moves[0];
+        // Always choose from the computed legal moves. After consecutive losses,
+        // pick from the weaker legal moves so the bot eases up without cheating.
+        const chosen = chooseLudoBotMove(moves, prev.players, pIdx, mercyLevel);
+        if (!chosen) return prev;
         return applyMoveToSnapshot(prev, chosen.pieceId, chosen.diceValue);
       });
     }, waitBeforeMove);
     return () => clearTimeout(t);
-  }, [multiplayer, showCoinToss, localState, diceCount, applyMoveToSnapshot]);
+  }, [multiplayer, showCoinToss, localState, diceCount, applyMoveToSnapshot, mercyLevel]);
 
   // Auto-pass for human player when no legal moves after rolling
   useEffect(() => {
