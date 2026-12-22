@@ -24,7 +24,9 @@ export default function WhotGameScreen({ route, navigation }) {
   const practice = mode === 'practice';
   const remoteMode = multiplayer && !!params.roomId;
   const requestedSeats = Number(params.playerCount || params.players);
-  const isVsOba = params.vsOba != null ? !!params.vsOba : (requestedSeats === 2 || (!requestedSeats && practice));
+  // Only default to vs Oba in practice mode. In multiplayer, always use real
+  // usernames unless the caller explicitly opts into vsOba.
+  const isVsOba = params.vsOba != null ? !!params.vsOba : (practice && (!requestedSeats || requestedSeats === 2));
   const effectiveSeats = requestedSeats >= 2 ? Math.min(4, Math.max(2, requestedSeats)) : (isVsOba ? 2 : 4);
   const effectiveCards = Math.min(8, Math.max(3, Number(params.cardCount || params.cards || params.startCards || params.startingCards || 6)));
 

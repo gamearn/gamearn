@@ -222,6 +222,15 @@ export function socketStateToEngine(gameState, selfUid, opts = {}) {
   const topCard = gameState.topCard || gameState.discardPile?.[gameState.discardPile.length - 1] || null;
   const timer = opts.timer || (gameState.turnDurationSeconds ? `${gameState.turnDurationSeconds}s` : '2m');
 
+  // Map server player index → engine seat index. Engine seat 0 is always self;
+  // the remaining seats are filled by the other players in server order.
+  const seatByIndex = new Array(players.length);
+  seatByIndex[selfIndex] = 0;
+  let engineSeat = 1;
+  for (let i = 0; i < players.length; i++) {
+    if (i !== selfIndex) seatByIndex[i] = engineSeat++;
+  }
+
   return buildEngineState(
     {
       self: self?.hand || [],
@@ -232,6 +241,7 @@ export function socketStateToEngine(gameState, selfUid, opts = {}) {
       pendingShapeCallerName: gameState.pendingShapeCallerName || null,
       currentPlayerIndex: gameState.currentPlayerIndex ?? 0,
       selfIndex,
+      seatByIndex,
       deckSize: gameState.deckSize ?? (Array.isArray(gameState.deck) ? gameState.deck.length : 0),
       status: gameState.status || 'playing',
       winner: gameState.winner || null,
