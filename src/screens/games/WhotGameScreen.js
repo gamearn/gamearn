@@ -5,7 +5,7 @@ import { WhotScreen } from '../../games/whot/WhotScreen';
 import AdBanner from '../../components/AdBanner';
 import { useServerGame } from '../../games/useServerGame';
 import { useAuth } from '../../context/AuthContext';
-import { practiceSnapshotToEngine, socketStateToEngine } from '../../games/whot/serverAdapter';
+import { socketStateToEngine } from '../../games/whot/serverAdapter';
 import { setActiveMatch, clearActiveMatch } from '../../utils/activeMatch';
 
 const STATUS_LABEL = {
@@ -22,9 +22,7 @@ export default function WhotGameScreen({ route, navigation }) {
   const mode = params.mode === 'multiplayer' ? 'multiplayer' : 'practice';
   const multiplayer = mode === 'multiplayer';
   const practice = mode === 'practice';
-  // Both practice and live rooms are server-backed; there is no local-engine
-  // fallback. Practice seats the anonymous human via the backend.
-  const remoteMode = (multiplayer && !!params.roomId) || practice;
+  const remoteMode = multiplayer && !!params.roomId;
   const requestedSeats = Number(params.playerCount || params.players);
   const isVsOba = params.vsOba != null ? !!params.vsOba : (requestedSeats === 2 || (!requestedSeats && practice));
   const effectiveSeats = requestedSeats >= 2 ? Math.min(4, Math.max(2, requestedSeats)) : (isVsOba ? 2 : 4);
@@ -65,82 +63,48 @@ export default function WhotGameScreen({ route, navigation }) {
       : ((specialCardsParam[20] === false || specialCardsParam['20'] === false) ? ['20'] : []);
   }, [params.removed, specialCardsParam]);
 
-  const options = useMemo(() => ({
-    playerRating: params.playerRating || 1200,
-    startCards: effectiveCards,
-    cardCount: effectiveCards,
-    cards: effectiveCards,
-    seats: effectiveSeats,
-    playerCount: effectiveSeats,
-    timer,
-    nulled,
-    removed,
-    specialCards: specialCardsParam,
-  }), [params.playerRating, effectiveCards, effectiveSeats, timer, nulled, removed, specialCardsParam]);
-
-  // Shared server session controller: owns transport (practice REST or
-  // multiplayer socket), the turn clock, and every authoritative move.
+  // Live rooms only: the socket owns the turn clock and every authoritative
+  // move. Bot practice runs offline using WhotScreen's local engine and AI.
   const session = useServerGame({
     gameType: 'whot',
-    roomId: multiplayer ? params.roomId : null,
-    uid: multiplayer ? uid : null,
-    options,
+    roomId: remoteMode ? params.roomId : null,
+    uid: remoteMode ? uid : null,
   });
 
   const snapshot = session.snapshot;
-  // Resolve our seat uid from the server snapshot. Live rooms seat us by the
-  // signed-in uid; practice seats the anonymous human (practice_anon) and
-  // reports it via humanPlayerIndices, so winner/turn checks must use the
-  // server's uid, not the (possibly null) client uid.
-  const selfUid = useMemo(() => {
-    if (multiplayer) return uid;
-    const players = snapshot?.players || [];
-    const humanIdx = Array.isArray(snapshot?.humanPlayerIndices) ? snapshot.humanPlayerIndices[0] : undefined;
-    if (humanIdx != null && players[humanIdx]) return players[humanIdx].uid;
-    const nonBot = players.find((p) => !String(p.uid || '').startsWith('bot_'));
-    return nonBot?.uid || 'practice_anon';
-  }, [multiplayer, uid, snapshot?.players, snapshot?.humanPlayerIndices]);
   const remote = useMemo(() => {
-    if (!snapshot) return null;
-    return multiplayer
-      ? socketStateToEngine(snapshot, uid, {
-          selfName,
-          vsOba: isVsOba,
-          timer,
-          secondsRemaining: session.secondsRemaining,
-          startCards: effectiveCards,
-        })
-      : practiceSnapshotToEngine(snapshot, {
-          selfUid,
-          selfName,
-          timer,
-          secondsRemaining: session.secondsRemaining,
-          startCards: effectiveCards,
-        });
-  }, [snapshot, multiplayer, uid, selfUid, selfName, isVsOba, timer, session.secondsRemaining, effectiveCards]);
+    if (!remoteMode || !snapshot) return null;
+    return socketStateToEngine(snapshot, uid, {
+      selfName,
+      vsOba: isVsOba,
+      timer,
+      secondsRemaining: session.secondsRemaining,
+      startCards: effectiveCards,
+    });
+  }, [remoteMode, snapshot, uid, selfName, isVsOba, timer, session.secondsRemaining, effectiveCards]);
 
   const navigated = useRef(false);
 
   const navigateResult = useCallback((winnerParam) => {
     if (navigated.current) return;
     navigated.current = true;
-    const opponent = snapshot?.players?.find((player) => player.uid !== selfUid);
+    const opponent = snapshot?.players?.find((player) => player.uid !== uid);
     const opponentName = opponent?.uid?.startsWith('bot_')
       ? 'Oba 👑'
       : opponent?.username || opponent?.displayName || (isVsOba ? 'Oba 👑' : 'Opponent');
 
     let isWinner = false;
     if (snapshot?.winner != null) {
-      isWinner = snapshot.winner === selfUid;
+      isWinner = snapshot.winner === uid;
     } else if (remote?.winner != null) {
-      isWinner = remote.winner === selfUid || remote.winner?.id === 0;
+      isWinner = remote.winner === uid;
     } else if (winnerParam !== undefined) {
       if (typeof winnerParam === 'boolean') {
         isWinner = winnerParam;
       } else if (winnerParam && typeof winnerParam === 'object') {
-        isWinner = (winnerParam.id === 0 || winnerParam.uid === selfUid);
+        isWinner = (winnerParam.id === 0 || winnerParam.uid === uid);
       } else if (typeof winnerParam === 'string') {
-        isWinner = winnerParam === selfUid;
+        isWinner = winnerParam === uid;
       }
     }
 
@@ -157,11 +121,13 @@ export default function WhotGameScreen({ route, navigation }) {
       gameId: 'whot',
       gameName: 'Whot',
       targetScreen: 'WhotGame',
-      matchId: session?.sessionId || (multiplayer ? params.roomId : null) || snapshot?.roomId || snapshot?.sessionId || null,
+      matchId: multiplayer
+        ? (session?.sessionId || params.roomId || snapshot?.roomId || snapshot?.sessionId || null)
+        : `offline_whot_${uid || 'anon'}_${Date.now()}`,
       stake: multiplayer ? stake : 0,
       matchSettings: { ...params, mode, cardCount: effectiveCards, playerCount: effectiveSeats, vsOba: isVsOba, timer },
     });
-  }, [snapshot, remote, selfUid, isVsOba, navigation, multiplayer, stake, params, mode, effectiveCards, effectiveSeats, timer]);
+  }, [snapshot, remote, uid, isVsOba, navigation, multiplayer, stake, params, mode, effectiveCards, effectiveSeats, timer]);
 
   useEffect(() => {
     const isFinished = snapshot?.status === 'completed' || snapshot?.gameOver || remote?.status === 'completed' || remote?.gameOver;
@@ -238,19 +204,12 @@ export default function WhotGameScreen({ route, navigation }) {
           <TouchableOpacity style={styles.overlayBackBtn} activeOpacity={0.8} onPress={handleBack} accessibilityLabel="Back to Dashboard">
             <ArrowLeft size={22} color="#FFF" />
           </TouchableOpacity>
-          {phase !== 'error' && <ActivityIndicator size="large" color="#00E5FF" />}
+          <ActivityIndicator size="large" color="#00E5FF" />
           <Text style={styles.overlayText}>
-            {phase === 'error'
-              ? `Could not reach the game server. ${session.error || ''}`
-              : phase === 'connecting'
-                ? practice ? 'Starting practice game…' : 'Joining live room…'
-                : 'Waiting for the match to start…'}
+            {phase === 'connecting'
+              ? practice ? 'Starting practice game…' : 'Joining live room…'
+              : 'Waiting for the match to start…'}
           </Text>
-          {phase === 'error' && (
-            <TouchableOpacity style={styles.retryBtn} onPress={practice ? session.restart : session.retry} accessibilityRole="button">
-              <Text style={styles.retryText}>Try again</Text>
-            </TouchableOpacity>
-          )}
         </View>
       )}
 
@@ -276,18 +235,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 50,
-  },
-  retryBtn: {
-    marginTop: 18,
-    paddingHorizontal: 22,
-    paddingVertical: 10,
-    borderRadius: 22,
-    backgroundColor: '#10B981',
-  },
-  retryText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 14,
   },
   container: {
     flex: 1,

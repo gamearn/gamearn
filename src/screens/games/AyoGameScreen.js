@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { ArrowLeft } from 'lucide-react-native';
 import { AyoScreen } from '../../games/ayo/AyoScreen';
+import { AyoOfflineScreen } from '../../games/ayo/AyoOfflineScreen';
 import { useAuth } from '../../context/AuthContext';
 import { useServerGame } from '../../games/useServerGame';
 import { ayoView } from '../../games/ayo/ayoPresentation';
@@ -25,7 +26,7 @@ export default function AyoGameScreen({ route, navigation }) {
   const { user, userProfile } = useAuth();
   const params = route.params || {};
   const isMultiplayer = params.mode === 'multiplayer' && !!params.roomId;
-  const isPractice = params.mode === 'practice' || !isMultiplayer;
+  const isPractice = !isMultiplayer;
   const isRejoin = !!params.isRejoin;
   const timer = params.timer || '2m';
 
@@ -42,22 +43,22 @@ export default function AyoGameScreen({ route, navigation }) {
   }, [isRejoin]);
 
   const uid = user?.uid;
-  // Practice (vs the server's Oba) and live rooms both run through the server.
+  // Only live rooms use the server socket; bot practice runs offline on-device.
   const session = useServerGame({
     gameType: 'ayo',
     roomId: isMultiplayer ? params.roomId : null,
     uid,
-    options: { timer, playerRating: params.playerRating || 1200 },
   });
   const snapshot = session.snapshot;
-  const view = useMemo(() => (snapshot ? ayoView(snapshot, uid) : null), [snapshot, uid]);
+  const view = useMemo(() => (isMultiplayer && snapshot ? ayoView(snapshot, uid) : null), [isMultiplayer, snapshot, uid]);
   const [showCoinToss, setShowCoinToss] = useState(!isRejoin);
+  const [firstPlayer, setFirstPlayer] = useState(1);
   const finished = useRef(false);
 
   const myName = userProfile?.username || userProfile?.displayName || 'You';
-  const opponentDisplayName = !isMultiplayer || view?.opponentName === 'Oba'
-    ? 'Oba 👑'
-    : (view?.opponentName || 'Live opponent');
+  const opponentDisplayName = isMultiplayer
+    ? (view?.opponentName || 'Live opponent')
+    : 'Oba 👑';
 
   const ayoPlayers = useMemo(
     () => [
@@ -67,15 +68,18 @@ export default function AyoGameScreen({ route, navigation }) {
     [myName, opponentDisplayName, isMultiplayer],
   );
 
-  // The server tosses the coin; the modal only shows its decision.
+  // In live rooms the server tosses the coin; in offline practice the modal
+  // picks the starter locally and hands it to the local engine.
   const tossSeat = snapshot?.coinToss?.winnerIndex;
-  const tossWinner = view && (tossSeat != null
-    ? (tossSeat === view.playerIndex ? 0 : 1)
-    : (view.activePlayer === 1 ? 0 : 1));
+  const tossWinner = isMultiplayer && view
+    ? (tossSeat != null
+      ? (tossSeat === view.playerIndex ? 0 : 1)
+      : (view.activePlayer === 1 ? 0 : 1))
+    : null;
 
   // Leave for the result screen once the last server move has been drawn. A
   // forfeit arrives as session.result even if the board never changed.
-  const completed = session.status === 'completed' || snapshot?.status === 'completed';
+  const completed = isMultiplayer && (session.status === 'completed' || snapshot?.status === 'completed');
   useEffect(() => {
     if (!completed || !view || session.queue.length || finished.current) return undefined;
     finished.current = true;
@@ -94,16 +98,48 @@ export default function AyoGameScreen({ route, navigation }) {
         gameName: 'Ayò Ọ̀pọ́n',
         targetScreen: 'AyoGame',
         matchId: session.sessionId || params.roomId || null,
-        stake: isMultiplayer ? (params.stake || 250) : 0,
+        stake: params.stake || 250,
         matchSettings: {
           ...route.params,
-          mode: isMultiplayer ? 'multiplayer' : 'practice',
+          mode: 'multiplayer',
           timer,
         },
       });
     }, 800);
     return () => clearTimeout(timerId);
   }, [completed, session.queue.length]);
+
+  const handleCoinTossComplete = (winnerIdx) => {
+    if (!isMultiplayer) setFirstPlayer(winnerIdx === 1 ? 2 : 1);
+    setShowCoinToss(false);
+  };
+
+  const handleOfflineWin = (won = true, finalScores = null) => {
+    if (finished.current) return;
+    finished.current = true;
+    clearActiveMatch();
+    setTimeout(() => {
+      navigation.replace('GameResult', {
+        serverConfirmed: false,
+        isWinner: won === true,
+        isDraw: won === null,
+        completionReason: 'normal',
+        myScore: finalScores ? finalScores[0] : (won === true ? 28 : 20),
+        opponentScore: finalScores ? finalScores[1] : (won === true ? 20 : 28),
+        opponentName: 'Oba 👑',
+        gameId: 'ayo',
+        gameName: 'Ayò Ọ̀pọ́n',
+        targetScreen: 'AyoGame',
+        matchId: `offline_ayo_${uid || 'anon'}_${Date.now()}`,
+        stake: 0,
+        matchSettings: {
+          ...route.params,
+          mode: 'practice',
+          timer,
+        },
+      });
+    }, 800);
+  };
 
   const handleBack = () => {
     navigation.navigate('GameLobby', {
@@ -115,35 +151,48 @@ export default function AyoGameScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
-      {view ? (
-        <AyoScreen
-          session={session}
-          uid={uid}
-          selfName={myName}
-          onBack={handleBack}
-          onRestart={isMultiplayer ? undefined : session.restart}
-        />
-      ) : (
-        <View style={styles.overlay}>
-          <TouchableOpacity style={styles.overlayBackBtn} activeOpacity={0.8} onPress={handleBack} accessibilityLabel="Back to Dashboard">
-            <ArrowLeft size={22} color="#FFFFFF" />
-          </TouchableOpacity>
-          {session.status !== 'error' && <ActivityIndicator size="large" color="#10B981" />}
-          <Text style={styles.overlayText}>{session.error || 'Connecting to the game server…'}</Text>
-          {session.status === 'error' && !isMultiplayer && (
-            <TouchableOpacity onPress={session.restart} accessibilityRole="button">
-              <Text style={styles.overlayText}>Try again</Text>
+      {isMultiplayer ? (
+        view ? (
+          <AyoScreen
+            session={session}
+            uid={uid}
+            selfName={myName}
+            onBack={handleBack}
+          />
+        ) : (
+          <View style={styles.overlay}>
+            <TouchableOpacity style={styles.overlayBackBtn} activeOpacity={0.8} onPress={handleBack} accessibilityLabel="Back to Dashboard">
+              <ArrowLeft size={22} color="#FFFFFF" />
             </TouchableOpacity>
-          )}
-        </View>
+            {session.status !== 'error' && <ActivityIndicator size="large" color="#10B981" />}
+            <Text style={styles.overlayText}>{session.error || 'Connecting to the game server…'}</Text>
+            {session.status === 'error' && (
+              <TouchableOpacity onPress={session.retry} accessibilityRole="button">
+                <Text style={styles.overlayText}>Try again</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        )
+      ) : (
+        <AyoOfflineScreen
+          timer={timer}
+          seedCount={params.seedCount || 4}
+          aiDifficulty={params.aiDifficulty || 'auto'}
+          opponentName="Oba 👑"
+          firstPlayer={firstPlayer}
+          paused={showCoinToss}
+          isRejoin={isRejoin}
+          onWin={handleOfflineWin}
+          onBack={handleBack}
+        />
       )}
 
       <CoinTossModal
-        visible={showCoinToss && !!view}
+        visible={showCoinToss && (isPractice || !!view)}
         players={ayoPlayers}
         initialWinnerIndex={tossWinner}
         gameName="Ayò Ọ̀pọ́n"
-        onComplete={() => setShowCoinToss(false)}
+        onComplete={handleCoinTossComplete}
       />
 
       {isPractice && (
@@ -257,28 +306,5 @@ const styles = StyleSheet.create({
     color: '#7DD3FC',
     fontSize: 11,
     fontWeight: '600',
-  },
-  liveBanner: {
-    color: '#FDE047',
-    fontSize: 11,
-    fontWeight: '700',
-    width: '100%',
-  },
-  winBanner: {
-    position: 'absolute',
-    top: 50,
-    alignSelf: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#10B981',
-    backgroundColor: 'rgba(16, 185, 129, 0.3)',
-    zIndex: 25,
-  },
-  winBannerText: {
-    color: '#6EE7B7',
-    fontSize: 13,
-    fontWeight: '900',
   },
 });

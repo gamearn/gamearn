@@ -173,14 +173,16 @@ test('Whot anonymous practice resolves the server-seated human (square 2 endgame
   assert.equal(humanHand.findIndex((c) => c && c.id === card.id), 0);
 });
 
-test('WhotGameScreen runs practice on the server with retry, WhotScreen imports stay valid', () => {
+test('WhotGameScreen runs bot practice offline and live rooms on the server', () => {
   const screen = fs.readFileSync(path.join(root, 'src', 'screens', 'games', 'WhotGameScreen.js'), 'utf8');
-  assert.ok(screen.includes('const remoteMode = (multiplayer && !!params.roomId) || practice;'));
-  assert.ok(screen.includes('practice ? session.restart : session.retry'));
+  assert.ok(screen.includes('const remoteMode = multiplayer && !!params.roomId;'));
+  assert.ok(screen.includes('<WhotScreen'));
+  assert.ok(screen.includes('offline_whot_'));
   const whotScreen = fs.readFileSync(path.join(root, 'src', 'games', 'whot', 'WhotScreen.js'), 'utf8');
+  assert.ok(whotScreen.includes('getAiMove'));
   assert.ok(!whotScreen.includes('reduceStateOnTurnTimeout'));
   const hook = fs.readFileSync(path.join(root, 'src', 'games', 'useServerGame.js'), 'utf8');
-  assert.ok(hook.includes('model.snapshot?.currentPlayerUid === resolvedUid'));
+  assert.ok(!hook.includes('practice['));
 });
 
 test('Whot adapter strictly preserves match settings: custom cards and turn timer', () => {
@@ -384,21 +386,37 @@ function sessionHarness({ gameType = 'ayo', roomId = null, uid = 'first', start 
   };
 }
 
+test('bot practice (no roomId) keeps the server transport completely idle', async () => {
+  for (const gameType of ['ayo', 'whot', 'draughts', 'ludo']) {
+    const h = sessionHarness({ gameType, roomId: null });
+    const state = await h.flush();
+    assert.equal(state.status, 'idle');
+    assert.equal(state.canMove, false);
+    assert.equal(h.socket.connected, false);
+    assert.equal(h.calls.length, 0);
+    state.move({ pitIndex: 0 });
+    state.control('undo');
+    await h.flush();
+    assert.equal(h.calls.length, 0);
+    h.unmount();
+  }
+});
+
 for (const gameType of ['ayo', 'whot', 'draughts']) {
-  test(`${gameType} practice waits for the server, suppresses duplicate taps, never applies a local move`, async () => {
-    const h = sessionHarness({ gameType });
+  test(`${gameType} live rooms wait for the server, suppress duplicate taps, never apply a local move`, async () => {
+    const h = sessionHarness({ gameType, roomId: 'room' });
     let state = await h.flush();
     if (state.update) { state.complete(state.update.id); state = await h.flush(); }
     assert.equal(state.canMove, true);
-    const move = gameType === 'ludo' ? { action: 'roll_dice' } : gameType === 'ayo' ? { pitIndex: 0 } : { sample: true };
+    const move = gameType === 'ayo' ? { pitIndex: 0 } : { sample: true };
     const before = state.snapshot;
     state.move(move); state.move(move);
     state = await h.flush();
     assert.equal(state.pending, true);
     assert.equal(state.snapshot, before);
     assert.equal(state.canMove, false);
-    assert.equal(h.calls.filter(([type]) => type === 'move' || type === 'roll').length, 1);
-    h.moveReply.resolve(snapshot({ turnCount: 1, stateVersion: 1, currentPlayerUid: 'second' }));
+    assert.equal(h.calls.filter(([type]) => type === 'make_move').length, 1);
+    h.moveReply.resolve({ newGameState: snapshot({ turnCount: 1, stateVersion: 1, currentPlayerUid: 'second' }) });
     state = await h.flush();
     assert.equal(state.snapshot.currentPlayerUid, 'second');
     assert.equal(state.canMove, false);
@@ -447,7 +465,7 @@ test('server clock compensates phone skew, counts down and blocks expired input'
   const originalNow = Date.now;
   let time = 1000000;
   Date.now = () => time;
-  const h = sessionHarness({ gameType: 'whot', start: snapshot({ serverTime: time + 3600000, turnDeadline: time + 3600000 + 30000 }) });
+  const h = sessionHarness({ gameType: 'whot', roomId: 'room', start: snapshot({ serverTime: time + 3600000, turnDeadline: time + 3600000 + 30000 }) });
   try {
     let state = await h.flush();
     assert.equal(state.secondsRemaining, 30);
@@ -469,29 +487,10 @@ test('server clock compensates phone skew, counts down and blocks expired input'
 
 
 
-for (const gameType of ['ayo']) {
-  test(`${gameType} undo waits for server then restores its snapshot without replay`, async () => {
-    const h = sessionHarness({ gameType, start: snapshot({ turnCount: 4, stateVersion: 10 }) });
-    let state = await h.flush();
-    if (state.update) { state.complete(state.update.id); state = await h.flush(); }
-    state.control('undo'); state.control('undo');
-    state = await h.flush();
-    assert.equal(state.pending, true);
-    assert.equal(state.snapshot.turnCount, 4);
-    assert.equal(h.calls.filter(([type]) => type === 'control').length, 1);
-    h.server(snapshot({ turnCount: 2, stateVersion: 11 }));
-    h.moveReply.resolve({ action: 'undo' });
-    state = await h.flush();
-    assert.equal(state.snapshot.turnCount, 2);
-    assert.equal(state.pending, false);
-    if (state.update) assert.equal(state.update.animate, false);
-    h.unmount();
-  });
-}
-test('practice controls never send a request in multiplayer', async () => {
+test('live rooms never send practice control requests', async () => {
   const h = sessionHarness({ roomId: 'room' });
   const state = await h.flush();
-  await state.control('undo');
+  state.control('undo');
   assert.equal(h.calls.filter(([type]) => type === 'control').length, 0);
   h.unmount();
 });
@@ -708,25 +707,26 @@ test('Draughts CheckersEngine Oba AI returns valid moves promptly for white and 
   assert.ok(elapsedBlack < 200, `Oba black move should take < 200ms, took ${elapsedBlack}ms`);
 });
 
-test('DraughtsGameScreen configures remoteMode for practice against Oba', () => {
+test('DraughtsGameScreen runs bot practice offline and live rooms server-authoritative', () => {
   const code = fs.readFileSync(path.join(root, 'src', 'screens', 'games', 'DraughtsGameScreen.js'), 'utf8');
-  // Practice must run server-side without a signed-in uid (backend uses
-  // practice_anon); live rooms use the real uid. remoteMode covers both.
+  // Only live rooms connect to the server; practice uses CheckersScreen's local engine/AI.
   assert.ok(code.includes("const effectiveUid = isMultiplayer ? (uid || null) : null;"));
-  assert.ok(code.includes('remoteMode = isMultiplayer || isPractice'));
-  // The coin toss must reflect the server's seat decision, not a local flip.
+  assert.ok(code.includes('const remoteMode = isMultiplayer;'));
+  assert.ok(code.includes('isRemote={isMultiplayer && !!remote}'));
+  assert.ok(code.includes('onWin={handleLocalWin}'));
+  assert.ok(code.includes('offline_draft_'));
+  // Live coin toss reflects the server's seat decision, not a local flip.
   assert.ok(code.includes('initialWinnerIndex={serverTossWinner}'));
   assert.ok(code.includes('navigateResultRef.current'));
 });
 
-test('useServerGame permits anonymous practice but blocks anonymous live rooms', () => {
+test('useServerGame is live-room-only and never calls /practice/* endpoints', () => {
   const code = fs.readFileSync(path.join(root, 'src', 'games', 'useServerGame.js'), 'utf8');
-  // The hard "!uid" gate must only apply to live rooms; practice endpoints run
-  // server-side with practice_anon and must start without sign-in.
-  assert.ok(code.includes("if (!uid && roomId) { setError('Sign in to play.'); setStatus('error'); return; }"));
-  assert.ok(!code.includes("if (!uid) { setError('Sign in to play.')"));
-  // canMove must compare against the server-seated practice uid, not null.
-  assert.ok(code.includes('model.snapshot?.currentPlayerUid === resolvedUid'));
+  assert.ok(code.includes('if (!roomId) {'));
+  assert.ok(code.includes("if (!uid) { setError('Sign in to play.'); setStatus('error'); return undefined; }"));
+  assert.ok(code.includes('model.snapshot?.currentPlayerUid === uid'));
+  assert.ok(!code.includes('practice['));
+  assert.ok(!code.includes('practiceControl'));
 });
 
 test('CheckersScreen remote mode offers server-declared moves first', () => {
@@ -739,27 +739,29 @@ test('CheckersScreen remote mode offers server-declared moves first', () => {
   assert.ok(code.includes('if (serverMoves.length > 0) return serverMoves;'));
 });
 
-test('LudoGameScreen practice is server-backed with no local bot or dice', () => {
+test('LudoGameScreen practice runs locally with bots while live rooms stay server-authoritative', () => {
   const code = fs.readFileSync(path.join(root, 'src', 'screens', 'games', 'LudoGameScreen.js'), 'utf8');
-  // Practice must call the server session exactly like live rooms do.
+  // Practice uses the local engine, dice and bot turns; live uses the socket.
   assert.ok(code.includes("gameType: 'ludo'"));
+  assert.ok(code.includes('roomId: multiplayer ? roomId : null'));
   assert.ok(code.includes('uid: multiplayer ? uid : null'));
+  assert.ok(code.includes('setLocalState'));
+  assert.ok(code.includes('createInitialLocalSnapshot'));
+  assert.ok(code.includes('Math.random() * 6'));
+  assert.ok(code.includes('offline_ludo_'));
   assert.ok(code.includes('session.move({ action: \'roll_dice\' })'));
-  // No client-side game engine may remain reachable from this screen.
-  assert.ok(!code.includes('setLocalState'));
-  assert.ok(!code.includes('applyMoveToSnapshot'));
-  assert.ok(!code.includes('Math.random() * 6'));
-  assert.ok(!code.includes('createInitialLocalSnapshot'));
-  // Errors surface with retry instead of falling back to a local board.
-  assert.ok(code.includes('session.restart'));
-  assert.ok(code.includes('Could not reach the game server.'));
 });
 
-test('useServerGame resolves the practice seat uid for canMove gating', () => {
-  const code = fs.readFileSync(path.join(root, 'src', 'games', 'useServerGame.js'), 'utf8');
-  assert.ok(code.includes('const resolvedUid = (() => {'));
-  assert.ok(code.includes('snap.humanPlayerIndices'));
-  assert.ok(code.includes('model.snapshot?.currentPlayerUid === resolvedUid'));
+test('AyoGameScreen practice uses the offline board while live rooms stay server-authoritative', () => {
+  const code = fs.readFileSync(path.join(root, 'src/screens/games/AyoGameScreen.js'), 'utf8')
+    .replace(/\\/g, '/');
+  assert.ok(code.includes('<AyoOfflineScreen'));
+  assert.ok(code.includes('isMultiplayer ? params.roomId : null'));
+  assert.ok(code.includes('<AyoScreen'));
+  assert.ok(code.includes('offline_ayo_'));
+  const offline = fs.readFileSync(path.join(root, 'src/games/ayo/AyoOfflineScreen.js'), 'utf8');
+  assert.ok(offline.includes('getAyoAiMove'));
+  assert.ok(offline.includes('updateActiveMatchState'));
 });
 
 test('signup OTP failures are surfaced instead of silently falling back to local codes', () => {
