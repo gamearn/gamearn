@@ -219,7 +219,7 @@ export default function LudoGameScreen({ route, navigation }) {
     }
   }, [multiplayer, showCoinToss, localState.status, localState.currentPlayerIndex, localState.diceRolled, localState.mustPass]);
 
-  const activeSnapshot = multiplayer ? (session.snapshot || localState) : localState;
+  const activeSnapshot = multiplayer ? (session.snapshot || session.localState || localState) : localState;
   const viewModel = useMemo(() => ludoViewModel(activeSnapshot, uid), [activeSnapshot, uid]);
 
   const ludoPlayers = useMemo(() => {

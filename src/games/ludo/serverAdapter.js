@@ -151,7 +151,7 @@ export function ludoViewModel(snapshot, myUid) {
       index,
       uid: p.uid,
       name: isBot
-        ? (p.displayName || 'OBA').replace(/gamearn\s*bot/gi, 'OBA')
+        ? (p.displayName || 'Oba 👑').replace(/gamearn\s*bot/gi, 'Oba 👑')
         : (p.displayName || NAME_BY_INDEX[index] || `Player ${index + 1}`),
       isBot,
       color: COLOR_BY_INDEX[index] || COLOR_BY_INDEX[0],
