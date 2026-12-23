@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, StyleSheet, Text, ActivityIndicator, TouchableOpacity } from 'react-native';
 import { ArrowLeft } from 'lucide-react-native';
 import { AyoScreen } from '../../games/ayo/AyoScreen';
-import { AyoOfflineScreen } from '../../games/ayo/AyoOfflineScreen';
+import { AyoScreen as AyoOfflineScreen } from '../../games/ayo/AyoOfflineScreen';
 import { useAuth } from '../../context/AuthContext';
 import { useServerGame } from '../../games/useServerGame';
 import { ayoView } from '../../games/ayo/ayoPresentation';
