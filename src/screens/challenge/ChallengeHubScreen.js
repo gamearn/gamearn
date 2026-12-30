@@ -24,6 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 import { challenges } from '../../services/api';
 import { GamearnSocket } from '../../services/gamearnSocket';
 import { resolveAvatarSource } from '../../utils/avatarPresets';
+import { REFERRAL_LANDING_BASE, referralUniversalLink } from '../../config/appConfig';
 
 // gameType -> how to navigate into that game's screen. gameId mirrors the
 // GameLobbyScreen convention ('draft' -> draughts) so setup params match.
@@ -269,11 +270,14 @@ export default function ChallengeHubScreen({ route, navigation }) {
 
   const handleShareInvite = async (ch, mapped) => {
     const game = mapped?.name || 'a game';
+    // Same landing page and code format as Invite Friends.
+    const code = String(userProfile?.username || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const link = code.length >= 3 ? referralUniversalLink(code) : REFERRAL_LANDING_BASE;
     try {
       await Share.share({
         message: ch.isDirect
-          ? `I've challenged you to ${game} on Gamearn. Open Challenges in the app to accept.`
-          : `I've posted an open ${game} challenge on Gamearn. Open Challenges in the app to play me.`,
+          ? `I've challenged you to ${game} on Gamearn. Open Challenges in the app to accept: ${link}`
+          : `I've posted an open ${game} challenge on Gamearn. Open Challenges in the app to play me: ${link}`,
       });
     } catch (err) {
       Alert.alert('Share failed', err?.message || 'Could not open the share sheet.');
