@@ -22,6 +22,10 @@ export const resolveNotificationTarget = (info = {}) => {
   if (type === 'challenge_accepted') {
     return { name: 'ChallengeHub', params: { tab: 'mine', refresh } };
   }
+  // A shared challenge link -> the Open tab, with that challenge first.
+  if (type === 'challenge_link' && info.challengeId) {
+    return { name: 'ChallengeHub', params: { tab: 'open', challengeId: info.challengeId, refresh } };
+  }
   // Challenge requests / new open challenges -> the Open tab.
   if (type === 'challenge_request' || type === 'challenge_created') {
     return { name: 'ChallengeHub', params: { tab: 'open', refresh } };

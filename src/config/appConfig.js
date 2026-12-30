@@ -81,6 +81,8 @@ export const REFERRAL_LANDING_BASE = 'https://api.gamearn.app/i';
 
 export const referralDeepLink = (code) => `${DEEP_LINK_SCHEME}://invite/${code}`;
 export const referralUniversalLink = (code) => `${REFERRAL_LANDING_BASE}/${code}`;
+export const challengeLink = (id, code) =>
+  `https://api.gamearn.app/c/${id}${code ? `?ref=${code}` : ''}`;
 export const playStoreLink = (code) =>
   `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}&referrer=utm_source%3Dinvite%26utm_campaign%3D${encodeURIComponent(code)}`;
 export const appStoreLink = (code) =>

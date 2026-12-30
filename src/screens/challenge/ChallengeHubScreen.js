@@ -24,7 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 import { challenges } from '../../services/api';
 import { GamearnSocket } from '../../services/gamearnSocket';
 import { resolveAvatarSource } from '../../utils/avatarPresets';
-import { REFERRAL_LANDING_BASE, referralUniversalLink } from '../../config/appConfig';
+import { challengeLink } from '../../config/appConfig';
 
 // gameType -> how to navigate into that game's screen. gameId mirrors the
 // GameLobbyScreen convention ('draft' -> draughts) so setup params match.
@@ -91,6 +91,8 @@ export default function ChallengeHubScreen({ route, navigation }) {
   const uiScale = Math.min(1.08, Math.max(0.84, screenWidth / 390));
 
   const sockRef = useRef(null);
+  // Set when the player arrives from a shared challenge link.
+  const focusId = route.params?.challengeId;
 
   // Normalize the many shapes a list endpoint can return after apiClient has
   // already unwrapped the { success, data } envelope.
@@ -270,9 +272,9 @@ export default function ChallengeHubScreen({ route, navigation }) {
 
   const handleShareInvite = async (ch, mapped) => {
     const game = mapped?.name || 'a game';
-    // Same landing page and code format as Invite Friends.
+    // ?ref carries the invite code through to the store link.
     const code = String(userProfile?.username || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-    const link = code.length >= 3 ? referralUniversalLink(code) : REFERRAL_LANDING_BASE;
+    const link = challengeLink(ch.id, code);
     try {
       await Share.share({
         message: ch.isDirect
@@ -931,10 +933,19 @@ export default function ChallengeHubScreen({ route, navigation }) {
             ]}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           >
+            {tab === 'open' && focusId && !loading && !refreshing && !loadError &&
+              openList.length > 0 && !openList.some((c) => c.id === focusId) && (
+                <Text style={[styles.cardSub, { color: theme.textSecondary }]}>
+                  The challenge from that link is no longer available.
+                </Text>
+              )}
+
             {tab === 'open' &&
               (openList.length === 0
                 ? renderEmpty('No open challenges right now. Create one and every player will be notified.')
-                : openList.map(renderOpenItem))}
+                : [...openList]
+                    .sort((a, b) => (b.id === focusId) - (a.id === focusId))
+                    .map(renderOpenItem))}
 
             {tab === 'mine' &&
               (mineList.length === 0

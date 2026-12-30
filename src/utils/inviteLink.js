@@ -12,6 +12,8 @@ export const parseInviteCode = (url) => {
   if (!url) return null;
   try {
     const clean = decodeURIComponent(String(url));
+    // A challenge id is not an invite code.
+    if (/challenge\/|\/c\//i.test(clean)) return null;
     const m =
       clean.match(/invite\/([a-z0-9_]{3,32})/i) ||
       clean.match(/[?&](?:code|ref|invite)(?:=|\/)([a-z0-9_]{3,32})/i) ||

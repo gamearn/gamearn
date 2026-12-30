@@ -41,12 +41,19 @@ function MainApp() {
     }
   }, [authed]);
 
-  // Deep-link invite codes.
+  // Deep links: invite codes and shared challenges.
+  const authedRef = useRef(authed);
+  authedRef.current = authed;
   useEffect(() => {
+    const handleUrl = (url) => {
+      const challengeId = /challenge\/([0-9a-f-]{36})/i.exec(url || '')?.[1];
+      if (challengeId) queueNotificationTarget({ type: 'challenge_link', challengeId }, authedRef.current);
+      else captureInviteCode(url);
+    };
     Linking.getInitialURL()
-      .then(captureInviteCode)
+      .then(handleUrl)
       .catch(() => {});
-    const sub = Linking.addEventListener('url', ({ url }) => captureInviteCode(url));
+    const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
     return () => sub.remove();
   }, []);
 
