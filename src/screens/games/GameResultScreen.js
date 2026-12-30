@@ -27,7 +27,7 @@ import {
 } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { tournaments, leaderboard as leaderboardApi } from '../../services/api';
+import { tournaments, leaderboard as leaderboardApi, streak as streakApi } from '../../services/api';
 import { naira } from '../../config/appConfig';
 import { clearActiveMatch } from '../../utils/activeMatch';
 import { invalidatePlatformPlayersCache, registerKnownPlatformPlayer } from '../../utils/platformPlayers';
@@ -98,19 +98,20 @@ export default function GameResultScreen({ route, navigation }) {
     recordedRef.current = true;
     preloadAfterGameInterstitial().catch(() => { });
 
-    // Immediately record match outcome to PostgreSQL so the leaderboard updates without delay
+    // Immediately record match outcome to PostgreSQL so the leaderboard and authoritative
+    // per-game consecutive win streak update on the live server before checking milestone claims.
     const outcome = isWinner ? 'win' : (isDraw ? 'draw' : 'loss');
     invalidatePlatformPlayersCache();
     const recordPromise = leaderboardApi
       .recordCompletion(statsKey, outcome, completionReason, matchId)
-      .then(() => {
+      .then((res) => {
         invalidatePlatformPlayersCache();
+        return res;
       })
-      .catch(() => { });
+      .catch(() => null);
 
     (async () => {
       try {
-        const uid = userProfile?.uid;
         const profileGameStats = userProfile?.gameStats || {};
         const fromProfile = isCheckers
           ? (profileGameStats.draughts || profileGameStats.draft || profileGameStats.checkers || {})
@@ -120,38 +121,18 @@ export default function GameResultScreen({ route, navigation }) {
         const prevGameWins = Number(fromProfile.wins || 0);
         const prevGameLosses = Number(fromProfile.losses || 0);
         const prevWinStreak = Number(fromProfile.winStreak ?? 0);
-        const claimedTier = Number(fromProfile.claimedWinStreakTier || 0);
+        const prevClaimedTier = Number(fromProfile.claimedWinStreakTier || 0);
 
         const thisGamePlayed = prevGamePlayed + 1;
         const thisGameWins = prevGameWins + (isWinner ? 1 : 0);
         const thisGameLosses = prevGameLosses + (!isWinner && !isDraw ? 1 : 0);
-        const newThisGameWinStreak = isWinner ? prevWinStreak + 1 : 0;
+        const optimisticWinStreak = isWinner ? prevWinStreak + 1 : 0;
 
         const now = new Date();
         const todayStr = getLocalDateString();
         const weekKey = `${now.getFullYear()}-W${Math.ceil((((now - new Date(now.getFullYear(), 0, 1)) / 86400000) + new Date(now.getFullYear(), 0, 1).getDay() + 1) / 7)}`;
         const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         const yearKey = `${now.getFullYear()}`;
-
-        const lastPlayDate = userProfile?.lastDailyPlayDate || userProfile?.lastPlayedDate || null;
-        const isSameDay = lastPlayDate === todayStr;
-        const newDailyPlays = isSameDay ? (Number(userProfile?.dailyPlays || 0) + 1) : 1;
-        const newDailyWins = isSameDay ? (Number(userProfile?.dailyWins || 0) + (isWinner ? 1 : 0)) : (isWinner ? 1 : 0);
-
-        const lastPlayWeek = userProfile?.lastPlayedWeek || null;
-        const isSameWeek = lastPlayWeek === weekKey;
-        const newWeeklyPlays = isSameWeek ? (Number(userProfile?.weeklyPlays || 0) + 1) : 1;
-        const newWeeklyWins = isSameWeek ? (Number(userProfile?.weeklyWins || 0) + (isWinner ? 1 : 0)) : (isWinner ? 1 : 0);
-
-        const lastPlayMonth = userProfile?.lastPlayedMonth || null;
-        const isSameMonth = lastPlayMonth === monthKey;
-        const newMonthlyPlays = isSameMonth ? (Number(userProfile?.monthlyPlays || 0) + 1) : 1;
-        const newMonthlyWins = isSameMonth ? (Number(userProfile?.monthlyWins || 0) + (isWinner ? 1 : 0)) : (isWinner ? 1 : 0);
-
-        const lastPlayYear = userProfile?.lastPlayedYear || null;
-        const isSameYear = lastPlayYear === yearKey;
-        const newYearlyPlays = isSameYear ? (Number(userProfile?.yearlyPlays || 0) + 1) : 1;
-        const newYearlyWins = isSameYear ? (Number(userProfile?.yearlyWins || 0) + (isWinner ? 1 : 0)) : (isWinner ? 1 : 0);
 
         const gameLastDay = fromProfile.lastPlayedDate || null;
         const isGameSameDay = gameLastDay === todayStr;
@@ -173,12 +154,12 @@ export default function GameResultScreen({ route, navigation }) {
         const currentGameYearlyPlays = isGameSameYear ? (Number(fromProfile.yearlyPlays ?? 0) + 1) : 1;
         const currentGameYearlyWins = isGameSameYear ? (Number(fromProfile.yearlyWins ?? 0) + (isWinner ? 1 : 0)) : (isWinner ? 1 : 0);
 
-        const updatedThisGame = {
+        const baseUpdatedThisGame = {
           ...fromProfile,
           gamesPlayed: thisGamePlayed,
           wins: thisGameWins,
           losses: thisGameLosses,
-          winStreak: newThisGameWinStreak,
+          winStreak: optimisticWinStreak,
           dailyPlays: currentGameDailyPlays,
           dailyWins: currentGameDailyWins,
           weeklyPlays: currentGameWeeklyPlays,
@@ -191,7 +172,25 @@ export default function GameResultScreen({ route, navigation }) {
           lastPlayedWeek: weekKey,
           lastPlayedMonth: monthKey,
           lastPlayedYear: yearKey,
-          claimedWinStreakTier: claimedTier,
+          claimedWinStreakTier: prevClaimedTier,
+        };
+
+        setLocalGameStats(baseUpdatedThisGame);
+
+        // Wait for live server match completion so authoritative winStreak is committed in PostgreSQL
+        const completionData = await recordPromise;
+        const serverWinStreak = completionData && typeof completionData.winStreak === 'number'
+          ? completionData.winStreak
+          : optimisticWinStreak;
+        const serverClaimedTier = Math.max(
+          prevClaimedTier,
+          Number(completionData?.claimedWinStreakTier || 0)
+        );
+
+        const updatedThisGame = {
+          ...baseUpdatedThisGame,
+          winStreak: isWinner ? Math.max(1, serverWinStreak) : 0,
+          claimedWinStreakTier: serverClaimedTier,
         };
 
         const updatedGameStats = {
@@ -202,15 +201,9 @@ export default function GameResultScreen({ route, navigation }) {
           updatedGameStats.draft = updatedThisGame;
           updatedGameStats.draughts = updatedThisGame;
         }
-
         setLocalGameStats(updatedThisGame);
 
-        // Check if active Win Streak milestone (3, 5, 7, 10) is now reached and unclaimed -> open Gift Box Modal!
-        const activeTierObj = claimedTier < WIN_STREAK_TIERS.length ? WIN_STREAK_TIERS[claimedTier] : null;
-        if (isWinner && activeTierObj && newThisGameWinStreak >= activeTierObj.targetWins) {
-          setWinStreakModalTier(activeTierObj);
-        }
-
+        let pendingDailyMilestone = null;
         if (updateProfileData) {
           const currentWins = Number(userProfile?.wins ?? userProfile?.gamesWon ?? 0);
           const currentLosses = Number(userProfile?.losses ?? userProfile?.gamesLost ?? 0);
@@ -221,34 +214,60 @@ export default function GameResultScreen({ route, navigation }) {
           const newPlayed = Math.max(currentPlayed + 1, newWins + newLosses);
           setLocalTotalStats({ gamesPlayed: newPlayed, wins: newWins, losses: newLosses });
 
-          const newGp = calculateGamePower(newPlayed, newWins, newLosses);
-          const userBalance = Number(userProfile?.walletBalance ?? userProfile?.balance ?? 0);
-          const calculatedVp = calculateValuePoints(userBalance, newPlayed, newWins);
-          const currentStoredVp = Math.max(0, Number(userProfile?.valuePoints ?? userProfile?.vp ?? 0));
-          const newVp = Math.max(currentStoredVp, calculatedVp);
-
+          // Persist updated per-game winStreak to live server WITHOUT sending stale valuePoints
           const extraPayload = {
             lastDailyPlayDate: todayStr,
             lastPlayedDate: todayStr,
             lastPlayedWeek: weekKey,
             lastPlayedMonth: monthKey,
             lastPlayedYear: yearKey,
-            valuePoints: newVp,
-            vp: newVp,
-            vpText: formatVP(newVp),
+            gameStats: updatedGameStats,
           };
 
-          const streakResult = await recordGameStreak(updateProfileData, userProfile, isWinner, extraPayload);
+          const streakResult = await recordGameStreak(updateProfileData, userProfile, isWinner ? true : false, extraPayload);
           if (streakResult?.unlockedDailyMilestone) {
-            setDailyStreakModalMilestone(streakResult.unlockedDailyMilestone);
+            pendingDailyMilestone = streakResult.unlockedDailyMilestone;
           }
           invalidatePlatformPlayersCache();
         }
-        await recordPromise;
         if (!serverConfirmed && gameId === 'ludo') {
           await recordBotMatchResult('ludo', user?.uid || userProfile?.uid, { isWinner, isDraw });
         }
-        await refreshProfile().catch(() => { });
+
+        // Reload authoritative profile from live server (/auth/me) BEFORE opening claim modals
+        // so claiming never races with an in-flight profile refresh.
+        const freshMe = await refreshProfile().catch(() => null);
+        const freshServerGame = freshMe?.gameStats?.[statsKey]
+          || (isCheckers ? (freshMe?.gameStats?.draughts || freshMe?.gameStats?.draft) : null)
+          || null;
+
+        const finalWinStreak = freshServerGame && typeof freshServerGame.winStreak === 'number'
+          ? (isWinner ? Math.max(1, freshServerGame.winStreak) : 0)
+          : updatedThisGame.winStreak;
+        const finalClaimedTier = Math.max(
+          serverClaimedTier,
+          Number(freshServerGame?.claimedWinStreakTier || 0)
+        );
+
+        const finalGameStatsForScreen = {
+          ...updatedThisGame,
+          ...(freshServerGame || {}),
+          winStreak: finalWinStreak,
+          claimedWinStreakTier: finalClaimedTier,
+        };
+        setLocalGameStats(finalGameStatsForScreen);
+
+        // Open Gift Box Modal only after server state is confirmed!
+        const activeTierObj = finalClaimedTier < WIN_STREAK_TIERS.length ? WIN_STREAK_TIERS[finalClaimedTier] : null;
+        if (isWinner && activeTierObj && finalWinStreak >= activeTierObj.targetWins) {
+          setWinStreakModalTier(activeTierObj);
+        }
+        if (pendingDailyMilestone) {
+          const freshAwarded = Number(freshMe?.lastStreakMilestoneAwarded ?? userProfile?.lastStreakMilestoneAwarded ?? 0);
+          if (freshAwarded < pendingDailyMilestone.day) {
+            setDailyStreakModalMilestone(pendingDailyMilestone);
+          }
+        }
         if (['whot', 'ludo', 'ayo', 'draughts'].includes(statsKey)) {
           await showAfterGameInterstitial().catch(() => { });
         }
@@ -276,16 +295,33 @@ export default function GameResultScreen({ route, navigation }) {
     setClaimingStreak(true);
     setStreakClaimMessage(null);
     try {
-      const reward = Number(tierToClaim.rewardVp);
+      // Claim strictly on the live server so the VP reward is permanently credited
+      // to the PostgreSQL wallet ledger (wallets.balance_kobo) and streak_reward_claims.
+      const claimRes = await streakApi.claimReward({
+        type: 'win_streak',
+        gameType: statsKey,
+        tier: tierToClaim.tier,
+      });
+
+      const reward = Number(claimRes?.rewardVp ?? tierToClaim.rewardVp);
       const currentVp = Math.max(0, Number(userProfile?.valuePoints ?? userProfile?.vp ?? 0));
-      const newVp = Math.round((currentVp + reward) * 10) / 10;
+      const confirmedVp = Number(
+        claimRes?.valuePoints ??
+          claimRes?.vp ??
+          Math.round((currentVp + reward) * 100) / 100
+      );
+      const confirmedTier = Math.max(
+        tierToClaim.tier,
+        Number(claimRes?.claimedWinStreakTier || tierToClaim.tier)
+      );
 
       const existingGameStats = userProfile?.gameStats || {};
       const baseGameStats = localGameStats || existingGameStats[statsKey] || (isCheckers ? (existingGameStats.draft || existingGameStats.draughts) : {}) || {};
 
       const updatedThisGame = {
         ...baseGameStats,
-        claimedWinStreakTier: tierToClaim.tier,
+        winStreak: typeof claimRes?.winStreak === 'number' ? claimRes.winStreak : baseGameStats.winStreak,
+        claimedWinStreakTier: confirmedTier,
       };
       setLocalGameStats(updatedThisGame);
 
@@ -298,27 +334,20 @@ export default function GameResultScreen({ route, navigation }) {
         updatedStats.draughts = updatedThisGame;
       }
 
-      const uid = userProfile?.uid;
-      // Local gameStats storage disabled — leaderboard & game stats come strictly from live server
-      // const jsonGs = JSON.stringify(updatedStats);
-      if (uid) {
-        await AsyncStorage.setItem(`@gamearn_earned_vp_${uid}`, String(newVp)).catch(() => { });
-      }
-      // await AsyncStorage.setItem('@gamearn_gamestats_current', jsonGs).catch(() => { });
-
       await updateProfileData({
-        valuePoints: newVp,
-        vp: newVp,
-        vpText: formatVP(newVp),
+        valuePoints: confirmedVp,
+        vp: confirmedVp,
+        vpText: formatVP(confirmedVp),
         gameStats: updatedStats,
       });
+      await refreshProfile().catch(() => { });
+      invalidatePlatformPlayersCache();
 
       setWinStreakModalTier(null);
 
-      const nextTier = WIN_STREAK_TIERS[tierToClaim.tier];
+      const nextTier = WIN_STREAK_TIERS[confirmedTier];
       if (nextTier) {
         setStreakClaimMessage(`🎉 Claimed +${reward} VP! Unlocked next target: ${nextTier.label} (+${nextTier.rewardVp} VP)`);
-        // If current winStreak already satisfies nextTier too, show next modal
         if (Number(updatedThisGame.winStreak || 0) >= nextTier.targetWins) {
           setTimeout(() => setWinStreakModalTier(nextTier), 400);
         }
@@ -326,16 +355,19 @@ export default function GameResultScreen({ route, navigation }) {
         setStreakClaimMessage(`🎉 Claimed +${reward} VP! You completed all 1-10 streak milestones! 🏆`);
       }
 
-      if (newVp >= 10) {
+      if (confirmedVp >= 10) {
         checkAndTriggerVp5Notification(
-          newVp,
+          confirmedVp,
           userProfile?.uid,
           userProfile?.username || userProfile?.displayName || userProfile?.name
         );
       }
     } catch (err) {
       console.log('Error claiming win streak reward:', err?.message || err);
-      Alert.alert('Notice', 'Could not claim streak reward at this time.');
+      Alert.alert(
+        'Could Not Claim Reward',
+        err?.message || 'Could not reach the live server to claim your streak reward. Please try again.'
+      );
     } finally {
       setClaimingStreak(false);
     }
@@ -345,8 +377,13 @@ export default function GameResultScreen({ route, navigation }) {
     if (!dailyStreakModalMilestone || claimingStreak) return;
     setClaimingStreak(true);
     try {
-      await claimDailyStreakMilestone(updateProfileData, userProfile, dailyStreakModalMilestone);
+      await claimDailyStreakMilestone(updateProfileData, userProfile, dailyStreakModalMilestone, refreshProfile);
       setDailyStreakModalMilestone(null);
+    } catch (err) {
+      Alert.alert(
+        'Could Not Claim Reward',
+        err?.message || 'Could not reach the live server to claim your daily streak reward. Please try again.'
+      );
     } finally {
       setClaimingStreak(false);
     }
@@ -619,7 +656,9 @@ export default function GameResultScreen({ route, navigation }) {
                     <Text style={styles.cardSub}>
                       {isWinner
                         ? `${winStreak} consecutive win${winStreak === 1 ? '' : 's'} in ${gameName}!`
-                        : 'Streak reset to 0 on match loss'}
+                        : isDraw
+                          ? 'Streak reset to 0 on match draw'
+                          : 'Streak reset to 0 on match loss'}
                     </Text>
                   </View>
                 </View>

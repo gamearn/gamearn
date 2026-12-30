@@ -39,11 +39,11 @@ export function calculateValuePoints(naira = 0, _played = 0, _wins = 0) {
     return 0; // 0 VP when balance is 0
   }
 
-  // 1 VP = N50 per product spec. VP is the wallet value denominated in N50 units.
-  return Math.floor(n / 50);
+  // 1 VP = N50 per product spec. Preserve decimal VP (e.g. 1.5, 3.5, 6.5 VP).
+  return Math.round((n / 50) * 100) / 100;
 }
 
 export function formatVP(vpValue) {
-  const num = typeof vpValue === 'number' && !isNaN(vpValue) ? Math.round(vpValue * 10) / 10 : (parseFloat(vpValue) || 0);
+  const num = typeof vpValue === 'number' && !isNaN(vpValue) ? Math.round(vpValue * 100) / 100 : (parseFloat(vpValue) || 0);
   return `${num.toLocaleString()} VP`;
 }

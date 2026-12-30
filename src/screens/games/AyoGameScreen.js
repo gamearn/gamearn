@@ -88,7 +88,7 @@ export default function AyoGameScreen({ route, navigation }) {
     const timerId = setTimeout(() => {
       navigation.replace('GameResult', {
         serverConfirmed: true,
-        isWinner: winner === uid,
+        isWinner: winner != null && winner === (session.resolvedUid || uid),
         isDraw: winner == null,
         completionReason: snapshot.completionReason || 'normal',
         myScore: view.scores[0],

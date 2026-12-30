@@ -50,9 +50,9 @@ export const APPLE_TEAM_ID = '8D2897QPB3';
 // Value Point rate: 1 VP = 50 units. No Naira signs are displayed in the application.
 export const NAIRA_PER_VALUE_POINT = 50;
 export const valuePointsFromNaira = (n) =>
-  Math.max(0, Math.floor(Number(n || 0) / NAIRA_PER_VALUE_POINT));
+  Math.max(0, Math.round((Number(n || 0) / NAIRA_PER_VALUE_POINT) * 100) / 100);
 export const valuePointsFromKobo = (k) =>
-  Math.max(0, Math.floor(Number(k || 0) / (100 * NAIRA_PER_VALUE_POINT)));
+  Math.max(0, Math.round((Number(k || 0) / (100 * NAIRA_PER_VALUE_POINT)) * 100) / 100);
 
 export const formatValuePoints = (nairaOrVp, isVp = false) => {
   const vp = isVp ? Number(nairaOrVp || 0) : valuePointsFromNaira(nairaOrVp);

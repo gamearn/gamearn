@@ -34,7 +34,7 @@ import StreakRewardModal from '../../components/StreakRewardModal';
 
 export default function DailyStreakScreen({ navigation }) {
   const { theme, isDark } = useTheme();
-  const { userProfile, updateProfileData } = useAuth();
+  const { userProfile, updateProfileData, refreshProfile } = useAuth();
   const [loading, setLoading] = useState(false);
   const [milestoneModal, setMilestoneModal] = useState(null);
   const [claimingMilestone, setClaimingMilestone] = useState(false);
@@ -53,8 +53,13 @@ export default function DailyStreakScreen({ navigation }) {
     if (!milestoneModal || claimingMilestone) return;
     setClaimingMilestone(true);
     try {
-      await claimDailyStreakMilestone(updateProfileData, userProfile, milestoneModal);
+      await claimDailyStreakMilestone(updateProfileData, userProfile, milestoneModal, refreshProfile);
       setMilestoneModal(null);
+    } catch (err) {
+      Alert.alert(
+        'Could Not Claim Reward',
+        err?.message || 'Could not reach the live server to claim your daily streak reward. Please try again.'
+      );
     } finally {
       setClaimingMilestone(false);
     }

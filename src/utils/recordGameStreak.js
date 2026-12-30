@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { streak as streakApi } from '../services/api.js';
 import { checkAndTriggerVp5Notification } from './vpNotification.js';
 
 export function getLocalDateString(d = new Date()) {
@@ -106,44 +107,54 @@ export function getUnclaimedDailyStreakMilestone(userProfile) {
 }
 
 /**
- * Claim an unlocked Daily Streak milestone via the Gift Box Claim Modal
+ * Claim an unlocked Daily Streak milestone strictly via the live server
+ * (`POST /streak/claim-reward`), crediting the PostgreSQL wallet ledger permanently.
  */
-export async function claimDailyStreakMilestone(updateProfileData, userProfile, milestone) {
+export async function claimDailyStreakMilestone(updateProfileData, userProfile, milestone, refreshProfile = null) {
   if (!milestone || typeof updateProfileData !== 'function') return null;
-  const rewardVp = Number(milestone.incrementalVp || 0);
-  const currentVp = Math.max(0, Number(userProfile?.valuePoints ?? userProfile?.vp ?? 0));
-  const newVp = Math.round((currentVp + rewardVp) * 10) / 10;
-  const newLastAwarded = Math.max(Number(userProfile?.lastStreakMilestoneAwarded ?? 0), Number(milestone.day));
+  const targetDay = Number(milestone.day);
   const uid = userProfile?.uid;
 
-  try {
-    if (uid) {
-      await Promise.all([
-        AsyncStorage.setItem(`@gamearn_earned_vp_${uid}`, String(newVp)),
-        AsyncStorage.setItem(`@gamearn_claimed_daily_milestone_${uid}`, String(newLastAwarded)),
-      ]).catch(() => {});
-    }
-    await AsyncStorage.setItem('@gamearn_claimed_daily_milestone_current', String(newLastAwarded)).catch(() => {});
+  const claimRes = await streakApi.claimReward({
+    type: 'daily_streak',
+    day: targetDay,
+  });
 
-    await updateProfileData({
-      valuePoints: newVp,
-      vp: newVp,
-      vpText: `${newVp.toLocaleString()} VP`,
-      lastStreakMilestoneAwarded: newLastAwarded,
-    });
+  const confirmedVp = Number(
+    claimRes?.valuePoints ??
+      claimRes?.vp ??
+      Math.round((Math.max(0, Number(userProfile?.valuePoints ?? userProfile?.vp ?? 0)) + Number(milestone.incrementalVp || 0)) * 100) / 100
+  );
+  const confirmedLastAwarded = Math.max(
+    Number(userProfile?.lastStreakMilestoneAwarded ?? 0),
+    Number(claimRes?.lastStreakMilestoneAwarded ?? targetDay)
+  );
+  const rewardVp = Number(claimRes?.rewardVp ?? milestone.incrementalVp ?? 0);
 
-    if (newVp >= 10 && uid) {
-      checkAndTriggerVp5Notification(
-        newVp,
-        uid,
-        userProfile?.username || userProfile?.displayName || userProfile?.name
-      );
-    }
-    return { newVp, claimedDay: milestone.day, rewardVp };
-  } catch (err) {
-    console.log('Notice: Could not claim daily streak milestone:', err?.message || err);
-    return null;
+  if (uid) {
+    await AsyncStorage.setItem(`@gamearn_claimed_daily_milestone_${uid}`, String(confirmedLastAwarded)).catch(() => {});
   }
+  await AsyncStorage.setItem('@gamearn_claimed_daily_milestone_current', String(confirmedLastAwarded)).catch(() => {});
+
+  await updateProfileData({
+    valuePoints: confirmedVp,
+    vp: confirmedVp,
+    vpText: `${confirmedVp.toLocaleString()} VP`,
+    lastStreakMilestoneAwarded: confirmedLastAwarded,
+  });
+
+  if (typeof refreshProfile === 'function') {
+    await refreshProfile().catch(() => {});
+  }
+
+  if (confirmedVp >= 10 && uid) {
+    checkAndTriggerVp5Notification(
+      confirmedVp,
+      uid,
+      userProfile?.username || userProfile?.displayName || userProfile?.name
+    );
+  }
+  return { newVp: confirmedVp, claimedDay: targetDay, rewardVp };
 }
 
 /**

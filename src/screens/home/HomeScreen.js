@@ -2278,9 +2278,14 @@ export default function HomeScreen({ navigation }) {
           milestone={dailyMilestoneModal}
           onClaim={async (milestone) => {
             try {
-              await claimDailyStreakMilestone(updateProfileData, userProfile, milestone);
-            } catch { }
-            setDailyMilestoneModal(null);
+              await claimDailyStreakMilestone(updateProfileData, userProfile, milestone, refreshProfile);
+              setDailyMilestoneModal(null);
+            } catch (err) {
+              Alert.alert(
+                'Could Not Claim Reward',
+                err?.message || 'Could not reach the live server to claim your daily streak reward. Please try again.'
+              );
+            }
           }}
           onClose={() => setDailyMilestoneModal(null)}
         />

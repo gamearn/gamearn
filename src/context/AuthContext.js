@@ -238,8 +238,8 @@ function profileFromMe(me, cached) {
       Math.max(
         Number.isFinite(rawServerVp) ? rawServerVp : 0,
         Number.isFinite(computedVp) ? computedVp : 0
-      ) * 10
-    ) / 10
+      ) * 100
+    ) / 100
   );
 
   const fullName = me?.fullName || me?.settings?.fullName || me?.displayName || cached?.fullName || cached?.displayName || '';
@@ -448,7 +448,7 @@ export const AuthProvider = ({ children }) => {
       const rawServerVp = Number(me?.valuePoints ?? me?.vp ?? me?.settings?.valuePoints ?? 0);
       const mergedVp = Math.max(
         0,
-        Math.round(Math.max(rawServerVp, Math.floor(rawNaira / 50)) * 10) / 10
+        Math.round(Math.max(rawServerVp, rawNaira / 50) * 100) / 100
       );
 
       const mergedMe = {
@@ -468,18 +468,20 @@ export const AuthProvider = ({ children }) => {
       const profile = profileFromMe(mergedMe, null);
       await writeCachedProfile(profile, uid);
 
-      if (
-        Number(me?.valuePoints ?? 0) !== profile.valuePoints ||
-        Number(me?.followingCount ?? 0) !== mergedFollowingCount
-      ) {
-        authApi.updateProfile({
-          valuePoints: profile.valuePoints,
-          vp: profile.valuePoints,
-          gp: profile.gp,
-          gameStats: profile.gameStats,
-          followingList: mergedFollowingList,
-          followingCount: mergedFollowingCount,
-        }).catch(() => { });
+      // Sync following list only when it differs; never push stale valuePoints or
+      // gameStats downward from a background profile load (which could race with
+      // an active server-side streak reward claim).
+      const syncPatch = {};
+      if (profile.valuePoints > Number(me?.valuePoints ?? 0)) {
+        syncPatch.valuePoints = profile.valuePoints;
+        syncPatch.vp = profile.valuePoints;
+      }
+      if (Number(me?.followingCount ?? 0) !== mergedFollowingCount) {
+        syncPatch.followingList = mergedFollowingList;
+        syncPatch.followingCount = mergedFollowingCount;
+      }
+      if (Object.keys(syncPatch).length > 0) {
+        authApi.updateProfile(syncPatch).catch(() => { });
       }
 
       setUserProfile(profile);
@@ -922,6 +924,8 @@ export const AuthProvider = ({ children }) => {
       ...(updates.avatar ? { avatarUrl: updates.avatar } : {}),
       ...(updates.bio !== undefined ? { bio: updates.bio } : {}),
       ...(updates.streak !== undefined ? { streak: updates.streak } : {}),
+      ...(updates.winStreak !== undefined ? { winStreak: updates.winStreak } : {}),
+      ...(updates.currentWinStreak !== undefined ? { currentWinStreak: updates.currentWinStreak } : {}),
       ...(updates.lastStreakDate !== undefined ? { lastStreakDate: updates.lastStreakDate } : {}),
       ...(updates.lastCheckInDate !== undefined ? { lastCheckInDate: updates.lastCheckInDate } : {}),
       ...(updates.lastPlayedDate !== undefined ? { lastPlayedDate: updates.lastPlayedDate } : {}),

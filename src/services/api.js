@@ -525,6 +525,7 @@ export const practice = {
 export const streak = {
   get: () => apiGet('/streak/'),
   recover: (method) => apiPost('/streak/recover', { method }),
+  claimReward: (payload) => apiPost('/streak/claim-reward', payload, { timeout: 12000, retries: 1 }),
 };
 
 
