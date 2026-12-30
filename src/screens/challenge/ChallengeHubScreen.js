@@ -62,7 +62,8 @@ const formatElapsed = (createdAt) => {
 
 export default function ChallengeHubScreen({ route, navigation }) {
   const { theme, isDark } = useTheme();
-  const { userProfile } = useAuth();
+  const { user, userProfile } = useAuth();
+  const uid = user?.uid;
 
   // Set when the player arrives from a specific game's lobby: the hub then
   // shows only that game instead of asking again.
@@ -110,7 +111,12 @@ export default function ChallengeHubScreen({ route, navigation }) {
     if (openOk) setOpenList(normalizeList(openRes.value));
     if (mineOk) {
       const mine = normalizeList(mineRes.value);
-      setMineList(lockedGameType ? mine.filter((c) => c.gameType === lockedGameType) : mine);
+      // /my also returns requests sent to me (those belong in the Open tab) and
+      // cancelled ones. I can only cancel what I created.
+      const visible = mine.filter(
+        (c) => c.status !== 'cancelled' && (c.creatorUid === uid || c.status === 'accepted'),
+      );
+      setMineList(lockedGameType ? visible.filter((c) => c.gameType === lockedGameType) : visible);
     }
 
     if (!openOk || !mineOk) {
@@ -122,7 +128,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
     } else {
       setLoadError(null);
     }
-  }, [lockedGameType]);
+  }, [lockedGameType, uid]);
 
   // A notification tap while the hub is already open only changes params.
   useEffect(() => {
@@ -251,8 +257,10 @@ export default function ChallengeHubScreen({ route, navigation }) {
     setBusyId(ch.id);
     try {
       await challenges.cancel(ch.id);
+      setMineList((prev) => prev.filter((c) => c.id !== ch.id));
       await loadAll();
     } catch (err) {
+      loadAll();
       Alert.alert('Cancel failed', err?.message || 'Could not cancel the challenge.');
     } finally {
       setBusyId(null);
