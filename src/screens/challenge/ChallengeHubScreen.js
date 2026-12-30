@@ -267,6 +267,19 @@ export default function ChallengeHubScreen({ route, navigation }) {
     }
   };
 
+  const handleShareInvite = async (ch, mapped) => {
+    const game = mapped?.name || 'a game';
+    try {
+      await Share.share({
+        message: ch.isDirect
+          ? `I've challenged you to ${game} on Gamearn. Open Challenges in the app to accept.`
+          : `I've posted an open ${game} challenge on Gamearn. Open Challenges in the app to play me.`,
+      });
+    } catch (err) {
+      Alert.alert('Share failed', err?.message || 'Could not open the share sheet.');
+    }
+  };
+
   const create = async () => {
     if (!userProfile) {
       Alert.alert('Sign in required', 'Create an account to issue challenges.', [
