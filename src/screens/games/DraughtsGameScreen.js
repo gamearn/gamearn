@@ -86,8 +86,8 @@ export default function DraughtsGameScreen({ route, navigation }) {
       isWinner,
       isDraw,
       completionReason: snapshot?.completionReason || 'normal',
-      myScore: isWinner ? 12 : 8,
-      opponentScore: isWinner ? 0 : 12,
+      myScore: null,
+      opponentScore: null,
       opponentName: vsBot ? 'Oba 👑' : opponent?.username || opponent?.displayName || 'Opponent',
       gameId: 'draft',
       gameName: 'Dráfù Game',
@@ -103,8 +103,9 @@ export default function DraughtsGameScreen({ route, navigation }) {
   const navigateResultRef = useRef(navigateResult);
   navigateResultRef.current = navigateResult;
 
-  const handleLocalWin = (won = true) => {
-    if (navigated.current) return;
+  const handleLocalWin = (won) => {
+    // Live results come only from the server.
+    if (isMultiplayer || navigated.current) return;
     navigated.current = true;
     setTimeout(() => navigateResultRef.current(won), 800);
   };
@@ -201,9 +202,6 @@ export default function DraughtsGameScreen({ route, navigation }) {
         isRejoin={isRejoin}
         onRemoteMove={(move) => session.move(engineMoveToServer(move))}
         onWin={handleLocalWin}
-        onRemoteGameOver={isMultiplayer ? (winnerSide) => {
-          setTimeout(() => navigateResultRef.current(winnerSide === remote?.humanSide), 800);
-        } : undefined}
         onBack={handleBack}
       />
       <CoinTossModal

@@ -170,11 +170,8 @@ export function CheckersScreen({
         isOver: true,
         winner: remote.winnerSide,
       });
-      if (onRemoteGameOverRef.current) {
-        onRemoteGameOverRef.current(remote.winnerSide);
-      } else if (onWinRef.current) {
-        onWinRef.current(remote.winnerSide === remote.humanSide);
-      }
+      // The screen that owns the live session opens the result, from the
+      // server's winner.
     }
   }, [remote, isRemote]);
 

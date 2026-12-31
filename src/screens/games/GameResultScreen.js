@@ -53,7 +53,7 @@ export default function GameResultScreen({ route, navigation }) {
   const { user, userProfile, updateProfileData, refreshProfile } = useAuth();
 
   const {
-    isWinner = true,
+    isWinner = false,
     isDraw = false,
     serverConfirmed = false,
     completionReason = 'normal',
