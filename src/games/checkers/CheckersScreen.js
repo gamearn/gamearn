@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, Switch, Text, Vibration, View } from 'react-native';
 import { BOARD, BUTTONS, CheckersArtwork } from './CheckersArtwork';
 import {
   applyMove,
@@ -190,6 +190,21 @@ export function CheckersScreen({
     setSeconds(turnDuration);
     setHintMove(null);
   }, [turn, turnDuration]);
+
+  // Turn alert: buzz and show a banner each time the turn comes to this player.
+  const isMyTurn = isRemote ? !!remote && remote.turn === remote.humanSide : turn === playerSide;
+  const alertTurn = isMyTurn && !gameOver.isOver && !paused;
+  const [turnAlert, setTurnAlert] = useState(false);
+  useEffect(() => {
+    if (!alertTurn) return undefined;
+    setTurnAlert(true);
+    Vibration.vibrate(250);
+    const hide = setTimeout(() => setTurnAlert(false), 1800);
+    return () => {
+      clearTimeout(hide);
+      setTurnAlert(false);
+    };
+  }, [alertTurn]);
 
   // Timer countdown
   useEffect(() => {
@@ -696,6 +711,12 @@ export function CheckersScreen({
         </View>
       )}
 
+      {turnAlert && (
+        <View style={styles.turnAlert} pointerEvents="none">
+          <Text style={styles.turnAlertText}>YOUR TURN</Text>
+        </View>
+      )}
+
       {(!!notice || isAiThinking) && (
         <View style={styles.noticeToast} pointerEvents="none">
           <Text style={styles.noticeToastText}>{notice || 'Oba 👑 is playing…'}</Text>
@@ -839,6 +860,8 @@ export function CheckersScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#061019', alignItems: 'center', justifyContent: 'center' },
+  turnAlert: { position: 'absolute', alignSelf: 'center', top: '46%', paddingHorizontal: 28, paddingVertical: 12, borderRadius: 30, backgroundColor: '#111c27ee', borderWidth: 2, borderColor: '#ffd455' },
+  turnAlertText: { color: '#ffd455', fontSize: 22, fontWeight: '900', letterSpacing: 2 },
   scrim: { flex: 1, backgroundColor: '#000b', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 420, borderRadius: 24, backgroundColor: '#111c27', padding: 24, borderWidth: 1, borderColor: '#ba8a26' },
   heading: { fontSize: 24, fontWeight: '700', color: '#ffd455', marginBottom: 16 },
