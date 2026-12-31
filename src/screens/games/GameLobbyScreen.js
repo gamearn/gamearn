@@ -747,6 +747,11 @@ export default function GameLobbyScreen({ route, navigation }) {
             </View>
           </View>
         )}
+
+        {/* The server ignores these choices so everyone shares one queue. */}
+        <Text style={styles.setupFieldLabel}>
+          Quick Match with a player uses {isAyo ? '4 seeds and a 2 min timer' : 'the default settings and a 2 min timer'}. Challenge a player to use yours.
+        </Text>
       </View>
 
       {/* Button 1: Play vs Oba */}
