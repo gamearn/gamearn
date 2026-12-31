@@ -719,7 +719,7 @@ export function CheckersScreen({
 
       {(!!notice || isAiThinking) && (
         <View style={styles.noticeToast} pointerEvents="none">
-          <Text style={styles.noticeToastText}>{notice || 'Oba 👑 is playing…'}</Text>
+          <Text style={styles.noticeToastText}>{notice || `${opponentName} is playing…`}</Text>
         </View>
       )}
 

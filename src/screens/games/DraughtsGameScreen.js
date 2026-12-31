@@ -143,7 +143,7 @@ export default function DraughtsGameScreen({ route, navigation }) {
               ? 'Connection failed'
               : 'Connecting…';
 
-  const opponentEntry = (snapshot?.players || []).find((p) => p.uid !== uid);
+  const opponentEntry = (snapshot?.players || []).find((p) => p.uid !== mySeatUid);
   const opponentIsBot = isPractice || !!opponentEntry?.uid?.startsWith('bot_');
   const liveName = opponentIsBot
     ? 'Oba 👑'
@@ -188,6 +188,7 @@ export default function DraughtsGameScreen({ route, navigation }) {
     <View style={styles.container}>
       <CheckersScreen
         stake={stake}
+        opponentName={isMultiplayer ? liveName : 'Oba 👑'}
         timer={timer}
         playerColor={myDisplayColor}
         humanColor={myDisplayColor}
