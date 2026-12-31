@@ -24,6 +24,7 @@ import { useAuth } from '../../context/AuthContext';
 import { challenges } from '../../services/api';
 import { GamearnSocket } from '../../services/gamearnSocket';
 import { resolveAvatarSource } from '../../utils/avatarPresets';
+import { watchChallenges } from '../../utils/challengeWatcher';
 import { challengeLink } from '../../config/appConfig';
 
 // gameType -> how to navigate into that game's screen. gameId mirrors the
@@ -145,6 +146,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
           (c.status === 'open' && c.creatorUid === uid) ||
           (c.status === 'accepted' && (c.creatorUid === uid || c.acceptedUid === uid)),
       );
+      watchChallenges(visible);
       setMineList(lockedGameType ? visible.filter((c) => c.gameType === lockedGameType) : visible);
     }
 
@@ -199,6 +201,14 @@ export default function ChallengeHubScreen({ route, navigation }) {
       sockRef.current = null;
     };
   }, [loadAll, navigation]);
+
+  // The watcher sends us here when my challenge has been accepted.
+  const join = route.params?.join;
+  useEffect(() => {
+    if (!join) return;
+    navigation.setParams({ join: undefined });
+    joinRoom(join);
+  }, [join?.roomId]);
 
   const handleBack = () => {
     if (navigation.canGoBack()) navigation.goBack();
@@ -345,7 +355,10 @@ export default function ChallengeHubScreen({ route, navigation }) {
       // Optimistically insert the returned challenge so it appears immediately
       // even if the subsequent GET fails.
       const created = res?.data ?? res;
-      if (created?.id) setMineList((prev) => [withDeadline(created), ...prev.filter((c) => c.id !== created.id)]);
+      if (created?.id) {
+        watchChallenges([withDeadline(created)]);
+        setMineList((prev) => [withDeadline(created), ...prev.filter((c) => c.id !== created.id)]);
+      }
       if (targetName) {
         Alert.alert('Request Sent', `Your ${GAME_BY_TYPE[createGameType].name} request was sent to @${targetName}. You will be taken into the room when they accept.`);
       } else {

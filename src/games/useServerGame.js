@@ -88,8 +88,10 @@ export function useServerGame({ gameType, roomId, uid }) {
       } catch (err) { fail(err); }
       finally { recovering = false; }
     };
+    // Re-reads the last server board, undoing a move the screen drew early.
+    const redraw = () => setModel((old) => (old.snapshot ? { ...old, snapshot: { ...old.snapshot } } : old));
     const move = async (moveData) => {
-      if (busy.current || recovering) return;
+      if (busy.current || recovering) { redraw(); return; }
       busy.current = true;
       setPending(true);
       setError('');
@@ -101,6 +103,7 @@ export function useServerGame({ gameType, roomId, uid }) {
           setResult((old) => old || { winner: reply.winner });
         }
       } catch (err) {
+        redraw();
         await sync();
         if (alive) setError(err?.message || 'Move error');
       } finally {

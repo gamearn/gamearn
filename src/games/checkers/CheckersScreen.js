@@ -379,10 +379,8 @@ export function CheckersScreen({
         setLastMoveTimestamp(Date.now());
         lastMovedSquareRef.current = { from: move.from, to: move.to, timestamp: Date.now() };
 
-        // Set turn to Oba immediately so UI reflects that Oba is playing next!
-        setTurn(aiSide);
-        setIsAiThinking(true);
-
+        // The turn changes only when the server confirms. Passing it here left
+        // both phones waiting if the move never arrived.
         onRemoteMove?.(move);
         return;
       }

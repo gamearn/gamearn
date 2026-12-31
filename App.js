@@ -7,6 +7,7 @@ import { ThemeProvider, useTheme } from './src/context/ThemeContext';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import RootNavigator from './src/navigation/RootNavigator';
 import { captureInviteCode } from './src/utils/inviteLink';
+import { startChallengeWatcher } from './src/utils/challengeWatcher';
 import {
   setNavigationRef,
   queueNotificationTarget,
@@ -56,6 +57,9 @@ function MainApp() {
     const sub = Linking.addEventListener('url', ({ url }) => handleUrl(url));
     return () => sub.remove();
   }, []);
+
+  const uid = user?.uid;
+  useEffect(() => (uid ? startChallengeWatcher(uid, navigationRef) : undefined), [uid]);
 
   // Set up FCM handlers once. Foreground pushes refresh nothing here directly;
   // the in-app notification socket listener in HomeScreen handles that. Taps
