@@ -35,30 +35,34 @@ const GAME_BY_TYPE = {
   draughts: { gameId: 'draft', targetScreen: 'DraughtsGame', name: 'Dráfù', image: require('../../../assets/games/draughts_3d.jpg') },
 };
 
-const formatElapsed = (createdAt) => {
-  if (!createdAt) return '00:00';
-  let startMs;
-  if (typeof createdAt === 'number') {
-    startMs = createdAt;
-  } else if (typeof createdAt === 'string' && /^\d+$/.test(createdAt.trim())) {
-    startMs = Number(createdAt.trim());
-  } else {
-    startMs = Date.parse(createdAt);
-  }
-  if (!Number.isFinite(startMs) || Number.isNaN(startMs)) return '00:00';
+// Matches the server's challenge lifetime; only used if it sends no secondsLeft.
+const CHALLENGE_TTL_SECONDS = 10 * 60;
 
-  const diffSec = Math.max(0, Math.floor((Date.now() - startMs) / 1000));
-  const hours = Math.floor(diffSec / 3600);
-  const minutes = Math.floor((diffSec % 3600) / 60);
-  const seconds = diffSec % 60;
+// The deadline is set from the server's "seconds left", so a wrong phone clock
+// does not change the countdown.
+const withDeadline = (c) => ({
+  ...c,
+  expiresAt: c.secondsLeft != null
+    ? Date.now() + c.secondsLeft * 1000
+    : Date.parse(c.createdAt) + CHALLENGE_TTL_SECONDS * 1000,
+});
 
-  const mm = String(minutes).padStart(2, '0');
-  const ss = String(seconds).padStart(2, '0');
+const isLive = (c) => c.status === 'accepted' || !(c.expiresAt <= Date.now());
 
-  if (hours > 0) {
-    return `${hours}:${mm}:${ss}`;
-  }
-  return `${mm}:${ss}`;
+const formatRemaining = (expiresAt) => {
+  const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)) || 0;
+  return `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
+};
+
+// Only the settings that apply to this challenge's game.
+const describeSettings = (ch) => {
+  const o = ch.options || {};
+  const byGame = {
+    ludo: [o.playerCount && `${o.playerCount} Players`, o.tokenCount && `${o.tokenCount} Tokens`],
+    whot: [o.cardCount && `${o.cardCount} Cards`],
+    ayo: [o.seedCount && `${o.seedCount} Seeds`],
+  };
+  return [o.timer, ...(byGame[ch.gameType] || [])].filter(Boolean).join(' • ');
 };
 
 export default function ChallengeHubScreen({ route, navigation }) {
@@ -94,6 +98,15 @@ export default function ChallengeHubScreen({ route, navigation }) {
   // Set when the player arrives from a shared challenge link.
   const focusId = route.params?.challengeId;
 
+  // Redraw every second so countdowns move and expired challenges drop off.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const ticker = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(ticker);
+  }, []);
+  const liveOpen = openList.filter(isLive);
+  const liveMine = mineList.filter(isLive);
+
   // Normalize the many shapes a list endpoint can return after apiClient has
   // already unwrapped the { success, data } envelope.
   const normalizeList = (value) => {
@@ -111,9 +124,9 @@ export default function ChallengeHubScreen({ route, navigation }) {
 
     const openOk = openRes.status === 'fulfilled';
     const mineOk = mineRes.status === 'fulfilled';
-    if (openOk) setOpenList(normalizeList(openRes.value));
+    if (openOk) setOpenList(normalizeList(openRes.value).map(withDeadline));
     if (mineOk) {
-      const mine = normalizeList(mineRes.value);
+      const mine = normalizeList(mineRes.value).map(withDeadline);
       // /my also returns requests sent to me (those belong in the Open tab) and
       // cancelled ones. I can only cancel what I created.
       const visible = mine.filter(
@@ -319,11 +332,11 @@ export default function ChallengeHubScreen({ route, navigation }) {
       // Optimistically insert the returned challenge so it appears immediately
       // even if the subsequent GET fails.
       const created = res?.data ?? res;
-      if (created?.id) setMineList((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+      if (created?.id) setMineList((prev) => [withDeadline(created), ...prev.filter((c) => c.id !== created.id)]);
       if (targetName) {
         Alert.alert('Request Sent', `Your ${GAME_BY_TYPE[createGameType].name} request was sent to @${targetName}. You will be taken into the room when they accept.`);
       } else {
-        Alert.alert('Challenge Created', `${GAME_BY_TYPE[createGameType].name} challenge is now open. Every player has been notified.`);
+        Alert.alert('Challenge Created', `${GAME_BY_TYPE[createGameType].name} challenge is open for 10 minutes. Every player has been notified.`);
       }
       setOpponentUsername('');
       setTab('mine');
@@ -339,14 +352,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
     const mapped = GAME_BY_TYPE[ch.gameType];
     const isEnded = ['ended', 'completed', 'finished'].includes(String(ch.status).toLowerCase());
     const isAccepted = ch.status === 'accepted';
-    const opts = ch.options || {};
-    const settingsSummary = [
-      opts.timer && `${opts.timer}`,
-      opts.playerCount && `${opts.playerCount} Players`,
-      opts.tokenCount && `${opts.tokenCount} Tokens`,
-      opts.cardCount && `${opts.cardCount} Cards`,
-      opts.seedCount && `${opts.seedCount} Seeds`,
-    ].filter(Boolean).join(' • ');
+    const settingsSummary = describeSettings(ch);
 
     return (
       <LinearGradient
@@ -406,9 +412,9 @@ export default function ChallengeHubScreen({ route, navigation }) {
             <View style={styles.respondRingOuter}>
               <View style={styles.respondRingInner}>
                 <Text style={styles.respondRingLabel}>
-                  {ch.isDirect ? 'Respond in' : 'Live for'}
+                  {ch.isDirect ? 'Respond in' : 'Expires in'}
                 </Text>
-                <Text style={styles.respondRingTime}>{formatElapsed(ch.createdAt)}</Text>
+                <Text style={styles.respondRingTime}>{formatRemaining(ch.expiresAt)}</Text>
               </View>
             </View>
 
@@ -458,14 +464,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
     const isOpen = ch.status === 'open';
     const isEnded = ['ended', 'completed', 'finished'].includes(String(ch.status).toLowerCase());
 
-    const opts = ch.options || {};
-    const settingsSummary = [
-      opts.timer && `${opts.timer}`,
-      opts.playerCount && `${opts.playerCount} Players`,
-      opts.tokenCount && `${opts.tokenCount} Tokens`,
-      opts.cardCount && `${opts.cardCount} Cards`,
-      opts.seedCount && `${opts.seedCount} Seeds`,
-    ].filter(Boolean).join(' • ');
+    const settingsSummary = describeSettings(ch);
 
     if (isOpen) {
       return (
@@ -525,8 +524,8 @@ export default function ChallengeHubScreen({ route, navigation }) {
           <View style={styles.timeWaitingPill}>
             <Clock size={22} color="#E2E8F0" />
             <View style={{ alignItems: 'center' }}>
-              <Text style={styles.timeWaitingLabel}>Time waiting</Text>
-              <Text style={styles.timeWaitingVal}>{formatElapsed(ch.createdAt)}</Text>
+              <Text style={styles.timeWaitingLabel}>Expires in</Text>
+              <Text style={styles.timeWaitingVal}>{formatRemaining(ch.expiresAt)}</Text>
             </View>
           </View>
 
@@ -934,23 +933,23 @@ export default function ChallengeHubScreen({ route, navigation }) {
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           >
             {tab === 'open' && focusId && !loading && !refreshing && !loadError &&
-              openList.length > 0 && !openList.some((c) => c.id === focusId) && (
+              !liveOpen.some((c) => c.id === focusId) && (
                 <Text style={[styles.cardSub, { color: theme.textSecondary }]}>
                   The challenge from that link is no longer available.
                 </Text>
               )}
 
             {tab === 'open' &&
-              (openList.length === 0
+              (liveOpen.length === 0
                 ? renderEmpty('No open challenges right now. Create one and every player will be notified.')
-                : [...openList]
+                : [...liveOpen]
                     .sort((a, b) => (b.id === focusId) - (a.id === focusId))
                     .map(renderOpenItem))}
 
             {tab === 'mine' &&
-              (mineList.length === 0
+              (liveMine.length === 0
                 ? renderEmpty('You have not created or accepted any challenges yet.')
-                : mineList.map(renderMineItem))}
+                : liveMine.map(renderMineItem))}
 
             {tab === 'create' && renderCreate()}
           </ScrollView>
