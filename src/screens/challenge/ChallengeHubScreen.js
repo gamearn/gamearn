@@ -37,17 +37,28 @@ const GAME_BY_TYPE = {
 
 // Matches the server's challenge lifetime; only used if it sends no secondsLeft.
 const CHALLENGE_TTL_SECONDS = 90;
+// Accepted challenges stay visible briefly so a missed push/socket can be recovered.
+const CHALLENGE_REJOIN_WINDOW_MS = 10 * 60 * 1000;
 
 // The deadline is set from the server's "seconds left", so a wrong phone clock
 // does not change the countdown.
-const withDeadline = (c) => ({
-  ...c,
-  expiresAt: c.secondsLeft != null
-    ? Date.now() + c.secondsLeft * 1000
-    : Date.parse(c.createdAt) + CHALLENGE_TTL_SECONDS * 1000,
-});
+const withDeadline = (c) => {
+  const acceptedAtMs = c.acceptedAt ? Date.parse(c.acceptedAt) : null;
+  return {
+    ...c,
+    expiresAt: c.secondsLeft != null
+      ? Date.now() + c.secondsLeft * 1000
+      : Date.parse(c.createdAt) + CHALLENGE_TTL_SECONDS * 1000,
+    // Accepted challenges linger briefly so a creator can rejoin after a missed push.
+    rejoinUntil: acceptedAtMs ? acceptedAtMs + CHALLENGE_REJOIN_WINDOW_MS : null,
+  };
+};
 
-const isLive = (c) => c.status === 'accepted' || !(c.expiresAt <= Date.now());
+const isLive = (c) => {
+  if (c.status === 'open') return !(c.expiresAt <= Date.now());
+  if (c.status === 'accepted') return !!(c.rejoinUntil && c.rejoinUntil > Date.now());
+  return false;
+};
 
 const formatRemaining = (expiresAt) => {
   const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000)) || 0;
@@ -127,8 +138,13 @@ export default function ChallengeHubScreen({ route, navigation }) {
     if (openOk) setOpenList(normalizeList(openRes.value).map(withDeadline));
     if (mineOk) {
       const mine = normalizeList(mineRes.value).map(withDeadline);
-      // My Challenges should only show open/live challenges I created.
-      const visible = mine.filter((c) => c.status === 'open' && c.creatorUid === uid);
+      // My Challenges shows my open/live challenges, plus recently accepted ones
+      // (rejoin window) so a creator who missed the push/socket can still get in.
+      const visible = mine.filter(
+        (c) =>
+          (c.status === 'open' && c.creatorUid === uid) ||
+          (c.status === 'accepted' && (c.creatorUid === uid || c.acceptedUid === uid)),
+      );
       setMineList(lockedGameType ? visible.filter((c) => c.gameType === lockedGameType) : visible);
     }
 
