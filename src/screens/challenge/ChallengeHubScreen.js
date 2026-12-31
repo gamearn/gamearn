@@ -127,11 +127,8 @@ export default function ChallengeHubScreen({ route, navigation }) {
     if (openOk) setOpenList(normalizeList(openRes.value).map(withDeadline));
     if (mineOk) {
       const mine = normalizeList(mineRes.value).map(withDeadline);
-      // /my also returns requests sent to me (those belong in the Open tab) and
-      // cancelled ones. I can only cancel what I created.
-      const visible = mine.filter(
-        (c) => c.status !== 'cancelled' && (c.creatorUid === uid || c.status === 'accepted'),
-      );
+      // My Challenges should only show open/live challenges I created.
+      const visible = mine.filter((c) => c.status === 'open' && c.creatorUid === uid);
       setMineList(lockedGameType ? visible.filter((c) => c.gameType === lockedGameType) : visible);
     }
 
