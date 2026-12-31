@@ -95,25 +95,33 @@ export default function WhotGameScreen({ route, navigation }) {
       ? 'Oba 👑'
       : opponent?.username || opponent?.displayName || (isVsOba ? 'Oba 👑' : 'Opponent');
 
-    let isWinner = false;
+    let winnerUid = null;
     if (snapshot?.winner != null) {
-      isWinner = snapshot.winner === uid;
+      winnerUid = snapshot.winner;
     } else if (remote?.winner != null) {
-      isWinner = remote.winner === uid;
+      // remote.winner is an engine player object (seat 0 is self), not a uid.
+      winnerUid = (remote.winner.id === 0 || remote.winner.uid === uid)
+        ? (uid || 'you')
+        : (remote.winner.uid || opponent?.uid || 'bot_oba');
     } else if (winnerParam !== undefined) {
       if (typeof winnerParam === 'boolean') {
-        isWinner = winnerParam;
+        winnerUid = winnerParam ? (uid || 'you') : (opponent?.uid || 'bot_oba');
       } else if (winnerParam && typeof winnerParam === 'object') {
-        isWinner = (winnerParam.id === 0 || winnerParam.uid === uid);
+        winnerUid = (winnerParam.id === 0 || winnerParam.uid === uid)
+          ? (uid || 'you')
+          : (winnerParam.uid || opponent?.uid || 'bot_oba');
       } else if (typeof winnerParam === 'string') {
-        isWinner = winnerParam === uid;
+        winnerUid = winnerParam;
       }
     }
 
+    const isWinner = winnerUid != null && winnerUid === (uid || 'you');
     const isDraw = snapshot ? snapshot.winner == null && snapshot.status === 'completed' : false;
 
     navigation.replace('GameResult', {
       serverConfirmed: multiplayer,
+      winnerUid,
+      viewerUid: uid || 'you',
       isWinner,
       isDraw,
       completionReason: snapshot?.completionReason || 'normal',

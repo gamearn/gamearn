@@ -36,7 +36,7 @@ const GAME_BY_TYPE = {
 };
 
 // Matches the server's challenge lifetime; only used if it sends no secondsLeft.
-const CHALLENGE_TTL_SECONDS = 10 * 60;
+const CHALLENGE_TTL_SECONDS = 90;
 
 // The deadline is set from the server's "seconds left", so a wrong phone clock
 // does not change the countdown.
@@ -336,7 +336,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
       if (targetName) {
         Alert.alert('Request Sent', `Your ${GAME_BY_TYPE[createGameType].name} request was sent to @${targetName}. You will be taken into the room when they accept.`);
       } else {
-        Alert.alert('Challenge Created', `${GAME_BY_TYPE[createGameType].name} challenge is open for 10 minutes. Every player has been notified.`);
+        Alert.alert('Challenge Created', `${GAME_BY_TYPE[createGameType].name} challenge is open for 90 seconds. Every player has been notified.`);
       }
       setOpponentUsername('');
       setTab('mine');
@@ -822,7 +822,7 @@ export default function ChallengeHubScreen({ route, navigation }) {
             {[
               'Challenges are free to create and play.',
               'No entry fee, no stake, and no prize pool.',
-              'Open challenges do not expire.',
+              'Open challenges expire after 90 seconds.',
               'Your match starts once a player accepts and you both join the room.',
             ].map((item, idx) => (
               <View key={idx} style={styles.goodToKnowRow}>

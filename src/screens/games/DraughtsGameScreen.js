@@ -79,10 +79,18 @@ export default function DraughtsGameScreen({ route, navigation }) {
   const navigateResult = (won) => {
     const opponent = (snapshot?.players || []).find((p) => p.uid !== mySeatUid);
     const vsBot = isPractice || !isMultiplayer || !!opponent?.uid?.startsWith('bot_');
+    const serverWinner = isMultiplayer && snapshot ? (snapshot.winner ?? null) : undefined;
+    const winnerUid = serverWinner !== undefined
+      ? serverWinner
+      : won === true
+        ? (effectiveUid || uid || 'you')
+        : won == null ? null : (opponent?.uid || 'bot_oba');
     const isWinner = won === true;
     const isDraw = won == null;
     navigation.replace('GameResult', {
       serverConfirmed: isMultiplayer,
+      winnerUid,
+      viewerUid: effectiveUid || uid || 'you',
       isWinner,
       isDraw,
       completionReason: snapshot?.completionReason || 'normal',

@@ -82,12 +82,17 @@ export default function AyoGameScreen({ route, navigation }) {
   const completed = isMultiplayer && (session.status === 'completed' || snapshot?.status === 'completed');
   useEffect(() => {
     if (!completed || !view || session.queue.length || finished.current) return undefined;
-    finished.current = true;
-    clearActiveMatch();
-    const winner = session.result ? session.result.winner : snapshot.winner;
     const timerId = setTimeout(() => {
+      if (finished.current) return;
+      finished.current = true;
+      clearActiveMatch();
+      // Read the latest server winner inside the timer so a late game_over
+      // cannot be overwritten by a stale closure.
+      const winner = session.result ? session.result.winner : snapshot.winner;
       navigation.replace('GameResult', {
         serverConfirmed: true,
+        winnerUid: winner ?? null,
+        viewerUid: session.resolvedUid || uid,
         isWinner: winner != null && winner === (session.resolvedUid || uid),
         isDraw: winner == null,
         completionReason: snapshot.completionReason || 'normal',
@@ -107,7 +112,7 @@ export default function AyoGameScreen({ route, navigation }) {
       });
     }, 800);
     return () => clearTimeout(timerId);
-  }, [completed, session.queue.length]);
+  }, [completed, session.queue.length, session.result, snapshot?.winner, session.resolvedUid, uid, view, opponentDisplayName, navigation, params, route.params, timer]);
 
   const handleCoinTossComplete = (winnerIdx) => {
     if (!isMultiplayer) setFirstPlayer(winnerIdx === 1 ? 2 : 1);
@@ -121,6 +126,8 @@ export default function AyoGameScreen({ route, navigation }) {
     setTimeout(() => {
       navigation.replace('GameResult', {
         serverConfirmed: false,
+        winnerUid: won === null ? null : (won === true ? (uid || 'you') : 'bot_oba'),
+        viewerUid: uid || 'you',
         isWinner: won === true,
         isDraw: won === null,
         completionReason: 'normal',

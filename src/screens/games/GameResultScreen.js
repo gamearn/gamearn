@@ -52,9 +52,11 @@ export default function GameResultScreen({ route, navigation }) {
   const insets = useSafeAreaInsets();
   const { user, userProfile, updateProfileData, refreshProfile } = useAuth();
 
+  const routeParams = route.params || {};
   const {
-    isWinner = false,
-    isDraw = false,
+    winnerUid,
+    isWinner: legacyIsWinner = false,
+    isDraw: legacyIsDraw = false,
     serverConfirmed = false,
     completionReason = 'normal',
     myScore = null,
@@ -67,7 +69,18 @@ export default function GameResultScreen({ route, navigation }) {
     stake = 250,
     matchSettings = {},
     matchId = null,
-  } = route.params || {};
+  } = routeParams;
+
+  // The server's winner uid is the single source of truth for the result.
+  // Fall back to legacy flags only if a caller does not pass winnerUid.
+  const hasWinnerUid = Object.prototype.hasOwnProperty.call(routeParams, 'winnerUid');
+  const myUid = user?.uid || routeParams.viewerUid || null;
+  const isWinner = hasWinnerUid
+    ? (winnerUid != null && winnerUid === myUid)
+    : Boolean(legacyIsWinner);
+  const isDraw = hasWinnerUid
+    ? winnerUid == null
+    : Boolean(legacyIsDraw);
 
   const [myTournaments, setMyTournaments] = useState([]);
   const [availableTournaments, setAvailableTournaments] = useState([]);

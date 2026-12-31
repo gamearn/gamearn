@@ -247,6 +247,8 @@ export default function LudoGameScreen({ route, navigation }) {
       const opponent = activeSnapshot.players?.find((p) => p.uid !== uid);
       navigation.replace('GameResult', {
         serverConfirmed: multiplayer,
+        winnerUid: activeSnapshot.winner ?? null,
+        viewerUid: uid,
         isWinner: activeSnapshot.winner === uid,
         isDraw: activeSnapshot.winner == null,
         completionReason: activeSnapshot.completionReason || 'normal',
