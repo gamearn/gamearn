@@ -38,7 +38,7 @@ const GAME_BY_TYPE = {
 // Matches the server's challenge lifetime; only used if it sends no secondsLeft.
 const CHALLENGE_TTL_SECONDS = 90;
 // Accepted challenges stay visible briefly so a missed push/socket can be recovered.
-const CHALLENGE_REJOIN_WINDOW_MS = 10 * 60 * 1000;
+const CHALLENGE_REJOIN_WINDOW_MS = CHALLENGE_TTL_SECONDS * 1000;
 
 // The deadline is set from the server's "seconds left", so a wrong phone clock
 // does not change the countdown.
