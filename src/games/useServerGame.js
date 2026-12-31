@@ -110,7 +110,9 @@ export function useServerGame({ gameType, roomId, uid }) {
     controller.current = {
       move,
       sync,
-      control: () => {},
+      control: (action) => (action === 'surrender'
+        ? request('surrender', {}).catch((err) => { if (alive) setError(err.message); })
+        : undefined),
       chat: (message) => request('chat_message', { roomId, message }).catch((err) => { if (alive) setError(err.message); }),
     };
     socket = io(NODE_API_BASE, {
@@ -160,7 +162,7 @@ export function useServerGame({ gameType, roomId, uid }) {
     ...model, sessionId: model.snapshot?.sessionId || roomId || null, secondsRemaining, chats, update: model.queue[0],
     status, error, pending, canMove, resolvedUid: uid, result,
     complete,
-    control: () => {},
+    control: (action) => controller.current?.control(action),
     move: (moveData) => { if (canMove) controller.current?.move(moveData); },
     sendChat: (message) => controller.current?.chat(message),
     retry: () => controller.current?.sync(),

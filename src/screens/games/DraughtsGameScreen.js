@@ -202,6 +202,7 @@ export default function DraughtsGameScreen({ route, navigation }) {
         isRejoin={isRejoin}
         onRemoteMove={(move) => session.move(engineMoveToServer(move))}
         onWin={handleLocalWin}
+        onSurrender={() => session.control('surrender')}
         onBack={handleBack}
       />
       <CoinTossModal

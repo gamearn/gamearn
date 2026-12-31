@@ -42,6 +42,7 @@ export function CheckersScreen({
   remote = null,
   onRemoteMove,
   onControl = null,
+  onSurrender = null,
   paused = false,
   firstPlayer = 'player',
   isRejoin = false,
@@ -802,7 +803,7 @@ export function CheckersScreen({
                     onPress={() => {
                       setDialog(null);
                       if (isRemote) {
-                        if (onControl) onControl('surrender');
+                        onSurrender?.();
                         return;
                       }
                       setGameOver({ isOver: true, winner: aiSide });
