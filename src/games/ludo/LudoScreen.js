@@ -70,8 +70,11 @@ function turnLabel(viewModel, status, selectedValue, lastBotAnnouncement = '') {
   const current = viewModel.players?.[viewModel.currentPlayerIndex];
   const name = viewModel.botName || current?.name || 'Oba 👑';
   const shownRoll = (viewModel.botRoll?.length ? viewModel.botRoll : (viewModel.rolledDice?.length ? viewModel.rolledDice : viewModel.dice)) || [];
-  if (viewModel.botPhase === 'rolling' || !viewModel.diceRolled) {
+  if (viewModel.botPhase === 'rolling') {
     return { text: `🎲 ${name} is rolling the dice…`, tone: 'them' };
+  }
+  if (!viewModel.diceRolled) {
+    return { text: `⏳ Waiting for ${name} to roll…`, tone: 'them' };
   }
   if (viewModel.mustPass) {
     return { text: `🎲 ${name} rolled ${shownRoll.join(' & ')} — no legal moves!`, tone: 'them' };
@@ -183,7 +186,9 @@ export default function LudoScreen({
     if (!lastBotRollSig || paused) return;
     const opp = viewModel?.botName || viewModel?.players?.[viewModel?.currentPlayerIndex]?.name || 'Oba 👑';
     if (viewModel?.botPhase === 'rolling' || !viewModel?.diceRolled) {
-      const msg = `🎲 ${opp} is rolling the dice…`;
+      const msg = viewModel?.botPhase === 'rolling'
+        ? `🎲 ${opp} is rolling the dice…`
+        : `⏳ Waiting for ${opp} to roll…`;
       setLastBotAnnouncement(msg);
       return;
     }
@@ -314,7 +319,8 @@ export default function LudoScreen({
     viewModel &&
     viewModel.status === 'playing' &&
     !viewModel.isMyTurn &&
-    (viewModel.botPhase === 'rolling' || !viewModel.diceRolled)
+    // Live opponents roll when they choose to; only the practice bot sets this.
+    viewModel.botPhase === 'rolling'
   );
   const effectiveRolling = Boolean(rolling || isObaRolling);
 
