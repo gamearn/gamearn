@@ -23,6 +23,8 @@ function parseTimerSec(timerStr) {
   return 120;
 }
 
+const STATUS_HEIGHT = 72;
+
 export function CheckersScreen({
   board: propBoard,
   timer = '2m',
@@ -189,19 +191,11 @@ export function CheckersScreen({
     setHintMove(null);
   }, [turn, turnDuration]);
 
-  // Turn alert: buzz and show a banner each time the turn comes to this player.
+  // Buzz each time the turn comes to this player.
   const isMyTurn = isRemote ? !!remote && remote.turn === remote.humanSide : turn === playerSide;
   const alertTurn = isMyTurn && !gameOver.isOver && !paused;
-  const [turnAlert, setTurnAlert] = useState(false);
   useEffect(() => {
-    if (!alertTurn) return undefined;
-    setTurnAlert(true);
-    Vibration.vibrate(250);
-    const hide = setTimeout(() => setTurnAlert(false), 1800);
-    return () => {
-      clearTimeout(hide);
-      setTurnAlert(false);
-    };
+    if (alertTurn) Vibration.vibrate(250);
   }, [alertTurn]);
 
   // Timer countdown
@@ -632,7 +626,8 @@ export function CheckersScreen({
 
   function layout(event) {
     const { width, height } = event.nativeEvent.layout;
-    setSize(Math.min(width, height));
+    // Leave room for the status bar under the board.
+    setSize(Math.min(width, height - STATUS_HEIGHT));
   }
 
   const validDests = (selected != null || hintMove ? validMoves : []).map((m) => toDisplay(m.to));
@@ -707,15 +702,12 @@ export function CheckersScreen({
         </View>
       )}
 
-      {turnAlert && (
-        <View style={styles.turnAlert} pointerEvents="none">
-          <Text style={styles.turnAlertText}>YOUR TURN</Text>
-        </View>
-      )}
-
-      {(!!notice || isAiThinking) && (
-        <View style={styles.noticeToast} pointerEvents="none">
-          <Text style={styles.noticeToastText}>{notice || `${opponentName} is playing…`}</Text>
+      {size > 0 && (
+        <View style={[styles.status, alertTurn && styles.statusMine]}>
+          <Text style={styles.statusText}>
+            {gameOver.isOver ? 'Game over' : isMyTurn ? 'YOUR TURN' : `${opponentName} is playing…`}
+          </Text>
+          {!!notice && <Text style={styles.statusNote}>{notice}</Text>}
         </View>
       )}
 
@@ -856,8 +848,10 @@ export function CheckersScreen({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#061019', alignItems: 'center', justifyContent: 'center' },
-  turnAlert: { position: 'absolute', alignSelf: 'center', top: '46%', paddingHorizontal: 28, paddingVertical: 12, borderRadius: 30, backgroundColor: '#111c27ee', borderWidth: 2, borderColor: '#ffd455' },
-  turnAlertText: { color: '#ffd455', fontSize: 22, fontWeight: '900', letterSpacing: 2 },
+  status: { minHeight: STATUS_HEIGHT - 12, marginTop: 8, paddingHorizontal: 24, paddingVertical: 8, borderRadius: 16, borderWidth: 1.5, borderColor: '#33475b', backgroundColor: '#111c27', alignItems: 'center', justifyContent: 'center' },
+  statusMine: { borderColor: '#ffd455' },
+  statusText: { color: '#ffd455', fontSize: 17, fontWeight: '900', letterSpacing: 1 },
+  statusNote: { color: '#edf0f4', fontSize: 12, marginTop: 2, textAlign: 'center' },
   scrim: { flex: 1, backgroundColor: '#000b', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 420, borderRadius: 24, backgroundColor: '#111c27', padding: 24, borderWidth: 1, borderColor: '#ba8a26' },
   heading: { fontSize: 24, fontWeight: '700', color: '#ffd455', marginBottom: 16 },
@@ -870,20 +864,4 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', justifyContent: 'flex-end', marginTop: 22, flexWrap: 'wrap' },
   modalButton: { paddingVertical: 12, paddingHorizontal: 15, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   buttonText: { fontSize: 16, fontWeight: '700', color: '#ffd455' },
-  noticeToast: {
-    position: 'absolute',
-    top: 24,
-    backgroundColor: 'rgba(15, 23, 42, 0.95)',
-    borderWidth: 1.5,
-    borderColor: '#ffd455',
-    borderRadius: 20,
-    paddingVertical: 10,
-    paddingHorizontal: 20,
-    zIndex: 999,
-    shadowColor: '#000',
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  noticeToastText: { color: '#ffd455', fontSize: 13, fontWeight: '700', textAlign: 'center' },
 });

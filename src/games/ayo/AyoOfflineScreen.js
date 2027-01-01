@@ -304,7 +304,7 @@ export function AyoScreen({
 
   if (effectiveWidth > 0 && effectiveHeight > 0) {
     const availableWidth = effectiveWidth * 0.96;
-    const availableHeight = Math.max(100, effectiveHeight - 165);
+    const availableHeight = Math.max(100, effectiveHeight - 230);
     scale = Math.min(availableWidth / ART_WIDTH, availableHeight / ART_HEIGHT);
     width = ART_WIDTH * scale;
     height = ART_HEIGHT * scale;
@@ -366,15 +366,6 @@ export function AyoScreen({
             />
           </View>
 
-          {/* Status Message Overlay Banner */}
-          <View style={{ position: 'absolute', top: 380 * scale, left: 100 * scale, width: 1200 * scale, alignItems: 'center' }}>
-            <View style={{ backgroundColor: '#03271ddd', paddingHorizontal: 24 * scale, paddingVertical: 10 * scale, borderRadius: 24 * scale, borderWidth: 2 * scale, borderColor: '#F59E0B' }}>
-              <Text style={{ color: '#FFF', fontSize: 26 * scale, fontWeight: '800', textAlign: 'center' }}>
-                {gameState.statusMessage}
-              </Text>
-            </View>
-          </View>
-
           {/* Interactive Pit Touch Targets */}
           {PITS_CONFIG.map((pit) => (
             <Pressable
@@ -398,6 +389,12 @@ export function AyoScreen({
           ))}
         </View>
       )}
+
+      {/* Turn status, under the board */}
+      <View style={[styles.status, gameState.activePlayer === 1 && gameState.gameStatus === 'playing' && styles.statusMine]}>
+        {gameState.activePlayer === 1 && gameState.gameStatus === 'playing' && <Text style={styles.statusTurn}>YOUR TURN</Text>}
+        <Text style={styles.statusText}>{gameState.statusMessage}</Text>
+      </View>
 
       {/* Bottom Player Profile HUD (You - Player 1) */}
       <View style={styles.playerHudBottom}>
@@ -523,6 +520,10 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     letterSpacing: 1,
   },
+  status: { width: '92%', maxWidth: 380, minHeight: 52, marginVertical: 2, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, borderWidth: 1.5, borderColor: 'rgba(245, 158, 11, 0.4)', backgroundColor: '#03271d', alignItems: 'center', justifyContent: 'center' },
+  statusMine: { borderColor: '#F59E0B', backgroundColor: '#064030' },
+  statusTurn: { color: '#F59E0B', fontSize: 16, fontWeight: '900', letterSpacing: 1 },
+  statusText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', textAlign: 'center' },
   scrim: {
     flex: 1,
     backgroundColor: '#000000aa',
