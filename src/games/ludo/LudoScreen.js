@@ -52,16 +52,17 @@ function turnLabel(viewModel, status, selectedValue, lastBotAnnouncement = '') {
       }
       return { text: '🎲 Your turn — roll both dice!', tone: 'you' };
     }
-    const rolledSix = Array.isArray(viewModel.dice) && viewModel.dice.includes(6);
+    const roll = viewModel.rolledDice?.length ? viewModel.rolledDice : viewModel.dice;
+    const rolledSix = Array.isArray(roll) && roll.length > 0 && roll.every((d) => d === 6);
     if (selectedValue == null) {
       return {
-        text: rolledSix ? '🎉 Rolled a 6! Choose dice number (Bonus turn!)' : '🎯 Choose a dice number',
+        text: rolledSix ? '🎉 Double six! Choose dice number (Bonus turn!)' : '🎯 Choose a dice number',
         tone: 'you',
       };
     }
     return {
       text: rolledSix
-        ? '✨ Rolled a 6! Tap piece to move (Bonus roll after!)'
+        ? '✨ Double six! Tap piece to move (Bonus roll after!)'
         : '✨ Tap a highlighted piece to move',
       tone: 'you',
     };
@@ -638,10 +639,9 @@ export default function LudoScreen({
                     <Text style={styles.ruleHeading}>Bonus Rolls (Extra Turns)</Text>
                   </View>
                   <Text style={styles.ruleDesc}>
-                    You earn a bonus extra roll whenever:
-                    {'\n'}• You roll a 6 (max 2 in a row; a 3rd consecutive 6 is forfeited)
-                    {'\n'}• You capture an opponent's token
-                    {'\n'}• Your token successfully reaches Home!
+                    You earn a bonus roll only with a double six (a six if you play with one die).
+                    {'\n'}• At most 2 bonus rolls in a row.
+                    {'\n'}• Captures and reaching Home do not give a bonus roll.
                   </Text>
                 </View>
 
@@ -651,7 +651,7 @@ export default function LudoScreen({
                     <Text style={styles.ruleHeading}>Capturing Opponents</Text>
                   </View>
                   <Text style={styles.ruleDesc}>
-                    Landing on a square occupied by an opponent's piece captures it and sends it back to their yard, rewarding you with an immediate extra roll!
+                    Landing on a square occupied by an opponent's piece captures it and sends it back to their yard
                   </Text>
                 </View>
 

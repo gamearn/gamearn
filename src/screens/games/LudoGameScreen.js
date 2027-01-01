@@ -9,6 +9,7 @@ import { ludoViewModel, diceValueForMove } from '../../games/ludo/serverAdapter'
 import {
   computeLegalMovesForPlayer,
   applyMoveToSnapshot,
+  nextTurn,
 } from '../../games/ludo/offlineEngine';
 import { setActiveMatch, clearActiveMatch } from '../../utils/activeMatch';
 import { getBotLossStreak, botMercyLevel, chooseLudoBotMove } from '../../utils/botMercy';
@@ -162,9 +163,10 @@ export default function LudoGameScreen({ route, navigation }) {
     if (localState.mustPass || (localState.legalMoves || []).length === 0) {
       const t = setTimeout(() => {
         setLocalState((prev) => {
-          const nextIdx = (pIdx + 1) % prev.players.length;
+          const { nextIdx, sixStreak } = nextTurn(prev, pIdx);
           return {
             ...prev,
+            sixStreak,
             currentPlayerIndex: nextIdx,
             currentPlayerUid: prev.players[nextIdx].uid,
             diceRolled: false,
@@ -201,9 +203,10 @@ export default function LudoGameScreen({ route, navigation }) {
     if (localState.currentPlayerIndex === 0 && localState.diceRolled && localState.mustPass) {
       const t = setTimeout(() => {
         setLocalState((prev) => {
-          const nextIdx = 1 % prev.players.length;
+          const { nextIdx, sixStreak } = nextTurn(prev, 0);
           return {
             ...prev,
+            sixStreak,
             currentPlayerIndex: nextIdx,
             currentPlayerUid: prev.players[nextIdx].uid,
             diceRolled: false,

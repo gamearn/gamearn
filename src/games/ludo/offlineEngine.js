@@ -114,6 +114,18 @@ export function computeLegalMovesForPlayer(player, colorIdx, diceValues) {
   return moves;
 }
 
+// Same rule as the server: only a double six (a six with one die) earns another
+// roll, and a third in a row earns nothing.
+export function nextTurn(prev, pIdx) {
+  const six = !!prev.rolledDice?.length && prev.rolledDice.every((d) => d === 6);
+  const sixStreak = six ? (prev.sixStreak || 0) + 1 : 0;
+  const again = six && sixStreak < 3;
+  return {
+    nextIdx: again ? pIdx : (pIdx + 1) % prev.players.length,
+    sixStreak: again ? sixStreak : 0,
+  };
+}
+
 export function applyMoveToSnapshot(prev, pieceId, usedValue) {
   const pIdx = prev.currentPlayerIndex || 0;
   const currentPlayer = prev.players[pIdx];
@@ -229,10 +241,11 @@ export function applyMoveToSnapshot(prev, pieceId, usedValue) {
     }
   }
 
-  // Strictly 1 roll per turn: even if the player rolled a 6 or captured a token, advance to the next player clockwise!
-  const nextIdx = (pIdx + 1) % newPlayers.length;
+  const { nextIdx, sixStreak } = nextTurn(prev, pIdx);
   return {
     ...prev,
+    sixStreak,
+    rolledDice: nextIdx === pIdx ? [] : prev.rolledDice,
     players: newPlayers,
     currentPlayerIndex: nextIdx,
     currentPlayerUid: newPlayers[nextIdx].uid,
